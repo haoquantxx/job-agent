@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Workspace — Job Agent</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar wrap">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M7 6.5h8.5A2.5 2.5 0 0 1 18 9v8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="5" y="8.5" width="10.5" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+      </span>
+      <span>job agent</span>
+    </a>
+    <div class="top-actions">
+      <span class="status-pill" id="plan-status-pill">Plan: Free</span>
+      <button class="primary-btn" id="upgrade-pro-btn" type="button">Upgrade Pro</button>
+      <button class="secondary-btn" id="open-bug-modal" type="button">Report Bug</button>
+    </div>
+  </header>
+
+  <main class="workspace wrap">
+    <aside class="panel">
+      <p class="eyebrow">1. Drop Your Files (Zero Typing)</p>
+      <h1>Degree &amp; Resume</h1>
+      <p class="muted">Drop your degree, transcript, or course list and your existing resume. We read them locally and match you to real jobs live right now.</p>
+
+      <form id="transcript-form">
+        <div class="dropzone" id="transcript-dropzone" role="region" aria-label="Drop degree, transcript, or course file">
+          <input type="file" id="transcript-file" accept=".pdf,.docx,.doc,.rtf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.heic" aria-label="Upload degree or course file">
+          <span class="dropzone-icon" aria-hidden="true">🎓</span>
+          <span class="dropzone-title">Drop degree / transcript / course file</span>
+          <span class="dropzone-sub">PDF, Word (.docx), TXT, CSV, or screenshot</span>
+          <span class="file-badge" id="transcript-file-status"></span>
+        </div>
+
+        <div class="dropzone" id="resume-dropzone" role="region" aria-label="Drop your existing resume">
+          <input type="file" id="resume-file" accept=".pdf,.docx,.doc,.rtf,.txt,.md,.png,.jpg,.jpeg,.webp,.heic" aria-label="Upload existing resume">
+          <span class="dropzone-icon" aria-hidden="true">📄</span>
+          <span class="dropzone-title">Drop your existing resume</span>
+          <span class="dropzone-sub">Used to build tailored resumes for each live job</span>
+          <span class="file-badge" id="resume-file-status"></span>
+        </div>
+
+        <label class="field">
+          Degree title (auto-detected on drop)
+          <input id="degree" value="B.S. Computer Science & Data Analytics" placeholder="e.g. Bachelor of Computer Science">
+        </label>
+
+        <div class="field-grid">
+          <label class="field">
+            Location / city
+            <input id="location" placeholder="Remote, Sydney, NYC...">
+          </label>
+          <label class="field">
+            Role keyword
+            <input id="query" placeholder="Auto from courses">
+          </label>
+        </div>
+
+        <label class="field">
+          Years of full-time experience
+          <input id="yearsExperience" type="number" min="0" max="40" value="0">
+        </label>
+
+        <label class="check-row">
+          <input id="needsVisaSponsorship" type="checkbox" checked>
+          I require work visa sponsorship (blocks "citizens only" roles)
+        </label>
+
+        <details class="raw-text-box" id="extracted-text-details">
+          <summary>Review / edit extracted courses &amp; resume text</summary>
+          <label class="field">
+            Courses / transcript text
+            <textarea id="transcriptText" rows="5">CS101 Introduction to Programming & Algorithms
+CS220 Database Systems & SQL
+STAT210 Statistical Analysis & A/B Testing
+CS340 Machine Learning & AI
+ECON205 Product Strategy & Market Analysis</textarea>
+          </label>
+          <label class="field">
+            Existing resume text
+            <textarea id="resumeText" rows="5" placeholder="Drop your resume above or paste it here..."></textarea>
+          </label>
+        </details>
+
+        <button class="primary-btn" id="match-submit-btn" type="submit" style="width:100%;">Search Real Live Jobs →</button>
+      </form>
+      <div id="skill-summary" style="margin-top:16px;"></div>
+    </aside>
+
+    <section class="panel">
+      <p class="eyebrow">2. Real Live Jobs + Tailored Resumes</p>
+      <h2>Real Jobs Listed Right Now</h2>
+      <p class="muted">Matched directly to your courses &amp; resume. Click <strong>Generate New Tailored Resume →</strong> on any real posting to create a custom resume &amp; cover letter built only from your real experience.</p>
+
+      <div class="live-header">
+        <div class="live-meta" id="live-meta">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span>Ready to scan live job boards…</span>
+        </div>
+        <div class="search-links" id="external-links"></div>
+      </div>
+
+      <div id="tailor-container"></div>
+
+      <div id="eligible-list"></div>
+
+      <h3 style="margin-top:24px;">Blocked Automatically by Hard Rules</h3>
+      <p class="muted">Live postings requiring senior years or citizenship/clearance that would auto-reject you.</p>
+      <div id="blocked-list"></div>
+    </section>
+  </main>
+
+  <dialog id="bug-dialog" aria-labelledby="bug-title">
+    <form id="bug-form">
+      <h2 id="bug-title">Report a bug</h2>
+      <label>Title<input id="bug-subject" required maxlength="140" placeholder="Short summary"></label>
+      <label>Details<textarea id="bug-description" rows="4" required maxlength="4000" placeholder="Steps to reproduce..."></textarea></label>
+      <p id="bug-status" role="status" aria-live="polite"></p>
+      <div class="confirm-actions">
+        <button type="button" class="secondary-btn" id="bug-cancel">Cancel</button>
+        <button type="submit" class="primary-btn">Send report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="support-widget" id="support-widget">
+    <button class="support-fab" id="support-chat-toggle" type="button" aria-expanded="false" aria-controls="support-chat-panel">Support Chat</button>
+    <section class="support-panel" id="support-chat-panel" hidden aria-label="AI Support Chat">
+      <header class="support-head">
+        <strong>Job Agent Support</strong>
+        <button type="button" class="secondary-btn" id="support-chat-close" aria-label="Close">✕</button>
+      </header>
+      <div class="support-messages" id="support-messages">
+        <p class="support-msg bot">Hi! Drop your degree/transcript PDF and your resume on the left — I'll scan real live jobs and help tailor your resume.</p>
+      </div>
+      <form class="support-form" id="support-chat-form">
+        <input id="support-chat-input" maxlength="2000" placeholder="Ask a question..." required>
+        <button type="submit" class="primary-btn">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="/js/dashboard.js" defer></script>
+</body>
+</html>
