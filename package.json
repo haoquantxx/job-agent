@@ -1,0 +1,13 @@
+{
+  "name": "job-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Degree-to-Job Knowledge Mapper — Transcript to Syllabus to 3-Tier Job Matching with Hard-Rule Gate",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "worker": "node src/worker.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
