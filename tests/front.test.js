@@ -99,7 +99,9 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   assert.match(home.body, /\/signup\?product=job-agent&amp;intent=waitlist/);
   assert.match(home.body, /Turn your transcript into a tailored resume and cover letter for each job you can realistically apply for\./);
   assert.match(home.body, /job agent is in development\. Upload your transcript and, if you like, your resume\./);
-  assert.match(home.body, /You review every document and apply yourself\. Join the waitlist\./);
+  assert.match(home.body, /It will map your courses to skills, find live jobs, sort the ones you can realistically apply for into three tiers, and draft a resume and cover letter for each job you pick\./);
+  assert.match(home.body, /You will review every document and apply yourself\. Join the waitlist\./);
+  assert.doesNotMatch(home.body, /It maps your courses to skills/);
   assert.doesNotMatch(home.body, /Creating an account adds you to the waitlist\./);
   assert.match(home.body, /href="\/privacy"/);
   assert.match(home.body, /href="\/terms"/);
