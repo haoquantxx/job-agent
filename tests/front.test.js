@@ -1066,5 +1066,25 @@ test('auth confirm shows success only when Supabase verify succeeds', async () =
   delete process.env.APP_BASE_URL;
 });
 
+test('plain sign-up and sign-in omit the waitlist claim, and intent=waitlist shows it', async () => {
+  const plainSignup = await request(port, { pathname: '/signup' });
+  assert.equal(plainSignup.status, 200);
+  assert.doesNotMatch(plainSignup.body, /Creating an account adds you to the job agent waitlist\./);
+  assert.doesNotMatch(plainSignup.body, /Join the waitlist/);
+
+  const waitlistSignup = await request(port, { pathname: '/signup?product=job-agent&intent=waitlist' });
+  assert.equal(waitlistSignup.status, 200);
+  assert.match(waitlistSignup.body, /Creating an account adds you to the job agent waitlist\./);
+
+  const plainSignin = await request(port, { pathname: '/signin' });
+  assert.equal(plainSignin.status, 200);
+  assert.doesNotMatch(plainSignin.body, /Sign in to join the job agent waitlist\./);
+  assert.doesNotMatch(plainSignin.body, /Join the waitlist/);
+
+  const waitlistSignin = await request(port, { pathname: '/signin?product=job-agent&intent=waitlist' });
+  assert.equal(waitlistSignin.status, 200);
+  assert.match(waitlistSignin.body, /Sign in to join the job agent waitlist\./);
+});
+
 // startServer is exported for the app entrypoint; tests bind the shared server directly.
 void startServer;

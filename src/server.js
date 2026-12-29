@@ -64,6 +64,15 @@ function escapeAttr(value) {
     .replace(/</g, '&lt;');
 }
 
+function requestHasWaitlistIntent(req) {
+  try {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    return url.searchParams.get('intent') === 'waitlist';
+  } catch {
+    return false;
+  }
+}
+
 async function prepareHtml(req, rel) {
   let html = await fs.promises.readFile(safePublicPath(rel), 'utf8');
   const csrf = auth.ensureCsrf(req);
@@ -75,6 +84,21 @@ async function prepareHtml(req, rel) {
     ? '<a class="header-signin" href="/account">Account</a><button class="btn btn-ghost" type="button" data-signout><span>Sign out</span></button>'
     : '<a class="header-signin" href="/signin?product=job-agent&amp;intent=waitlist">Sign in</a><a class="header-signin" href="/signup?product=job-agent&amp;intent=waitlist">Create account</a>';
   html = html.replace(/<div class="header-actions" data-header-auth>[\s\S]*?<\/div>/, `<div class="header-actions" data-header-auth>${authLinks}</div>`);
+  if (rel === 'signup.html' || rel === 'signin.html') {
+    const waitlistIntent = requestHasWaitlistIntent(req);
+    if (rel === 'signup.html') {
+      html = html.replace('<!--waitlist-claim-->', waitlistIntent
+        ? '<p class="auth-sub">Creating an account adds you to the job agent waitlist.</p>'
+        : '');
+    } else {
+      html = html.replace('<!--waitlist-claim-->', waitlistIntent
+        ? '<p class="auth-sub">Sign in to join the job agent waitlist.</p>'
+        : '');
+    }
+    if (!waitlistIntent) {
+      html = html.replace(/<div class="form-stack" data-join-panel hidden>[\s\S]*?<\/div>/, '');
+    }
+  }
   if (rel === 'waitlist-confirmed.html') {
     const state = session.user ? waitlist.waitlistStateFor(session.user.id) : '';
     const view = state === 'already_on_list' ? 'already' : state === 'added' ? 'new' : '';
