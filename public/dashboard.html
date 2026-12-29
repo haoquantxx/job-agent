@@ -29,15 +29,15 @@
 
       <form id="transcript-form">
         <div class="dropzone" id="transcript-dropzone" role="region" aria-label="Drop degree, transcript, or course file">
-          <input type="file" id="transcript-file" accept=".pdf,.docx,.doc,.rtf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.heic" aria-label="Upload degree or course file">
+          <input type="file" id="transcript-file" accept=".txt,text/plain" aria-label="Upload degree or course file">
           <span class="dropzone-icon" aria-hidden="true">🎓</span>
           <span class="dropzone-title">Drop degree / transcript / course file</span>
-          <span class="dropzone-sub">PDF, Word (.docx), TXT, CSV, or screenshot</span>
+          <span class="dropzone-sub">Plain text only. Paste it in or upload a .txt file.</span>
           <span class="file-badge" id="transcript-file-status"></span>
         </div>
 
         <div class="dropzone" id="resume-dropzone" role="region" aria-label="Drop your existing resume">
-          <input type="file" id="resume-file" accept=".pdf,.docx,.doc,.rtf,.txt,.md,.png,.jpg,.jpeg,.webp,.heic" aria-label="Upload existing resume">
+          <input type="file" id="resume-file" accept=".txt,text/plain" aria-label="Upload existing resume">
           <span class="dropzone-icon" aria-hidden="true">📄</span>
           <span class="dropzone-title">Drop your existing resume</span>
           <span class="dropzone-sub">Used to build tailored resumes for each live job</span>
@@ -135,7 +135,7 @@ ECON205 Product Strategy & Market Analysis</textarea>
         <button type="button" class="secondary-btn" id="support-chat-close" aria-label="Close">✕</button>
       </header>
       <div class="support-messages" id="support-messages">
-        <p class="support-msg bot">Hi! Drop your degree/transcript PDF and your resume on the left — I'll scan real live jobs and help tailor your resume.</p>
+        <p class="support-msg bot">Paste your courses or upload a .txt file, then add your resume as plain text.</p>
       </div>
       <form class="support-form" id="support-chat-form">
         <input id="support-chat-input" maxlength="2000" placeholder="Ask a question..." required>

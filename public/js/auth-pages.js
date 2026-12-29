@@ -97,7 +97,9 @@
         const email = form.email.value;
         const password = form.password.value;
         const path = page === 'signup' ? '/auth/signup' : '/auth/signin';
-        const { res, data } = await post(path, { email, password });
+        const payload = { email, password };
+        if (page === 'signup') payload.age = Boolean(form.age && form.age.checked);
+        const { res, data } = await post(path, payload);
         if (!res.ok) {
           showAlert(data.error || 'Email or password is incorrect.');
           return;

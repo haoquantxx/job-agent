@@ -3,9 +3,24 @@
   const saved = localStorage.getItem('job-agent-theme');
   if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
 
+  document.querySelectorAll('[data-signout]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      const csrf = meta ? meta.getAttribute('content') || '' : '';
+      await fetch('/auth/signout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ csrf }),
+      });
+      window.location.href = '/';
+    });
+  });
+
   const toggle = document.querySelector('.menu-toggle');
   const menu = document.getElementById('site-menu');
   if (!toggle || !menu) return;
+
 
   function setOpen(open) {
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');

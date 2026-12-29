@@ -12,6 +12,7 @@ const auth = require('./front/auth');
 const waitlist = require('./front/waitlist');
 const { publicConfig } = require('./front/config');
 const { originAllowed } = require('./front/guard');
+const rateLimit = require('./front/rate-limit');
 
 const PUBLIC = path.resolve(__dirname, '../public');
 const MIME = {
@@ -39,8 +40,6 @@ const PAGE_ROUTES = {
   '/privacy': 'privacy.html',
   '/terms': 'terms.html',
   '/contact': 'contact.html',
-  '/app': 'dashboard.html',
-  '/dashboard.html': 'dashboard.html',
   '/auth.html': 'signin.html',
   '/privacy.html': 'privacy.html',
   '/terms.html': 'terms.html',
@@ -71,17 +70,12 @@ async function prepareHtml(req, rel) {
   if (!html.includes('name="csrf-token"')) {
     html = html.replace('</head>', `<meta name="csrf-token" content="${escapeAttr(csrf)}"></head>`);
   }
-  if (rel === 'dashboard.html') {
-    if (billingEnabled()) {
-      const fragment = await fs.promises.readFile(safePublicPath('billing/dashboard-billing.html'), 'utf8');
-      html = html.replace('<!-- billing-slot -->', fragment);
-      html = html.replace('</body>', '<script src="/js/billing.js" defer></script>\n</body>');
-    } else {
-      html = html.replace('<!-- billing-slot -->', '');
-    }
-  }
+  const session = await auth.readSession(req);
+  const authLinks = session.user
+    ? '<a class="header-signin" href="/account">Account</a><button class="btn btn-ghost" type="button" data-signout><span>Sign out</span></button>'
+    : '<a class="header-signin" href="/signin?product=job-agent&amp;intent=waitlist">Sign in</a><a class="header-signin" href="/signup?product=job-agent&amp;intent=waitlist">Create account</a>';
+  html = html.replace(/<div class="header-actions" data-header-auth>[\s\S]*?<\/div>/, `<div class="header-actions" data-header-auth>${authLinks}</div>`);
   if (rel === 'waitlist-confirmed.html') {
-    const session = await auth.readSession(req);
     const state = session.user ? waitlist.waitlistStateFor(session.user.id) : '';
     const view = state === 'already_on_list' ? 'already' : state === 'added' ? 'new' : '';
     html = html.replace('data-waitlist-state=""', `data-waitlist-state="${view}"`);
@@ -95,7 +89,10 @@ async function prepareHtml(req, rel) {
 async function sendFile(req, res, rel, { cache = 'no-cache' } = {}) {
   const filePath = safePublicPath(rel);
   if (!filePath) return sendJson(res, 404, { error: 'Not found.' });
-  if (rel === 'js/billing.js' && !billingEnabled()) {
+  if ((rel === 'js/billing.js' || rel === 'js/dashboard.js' || rel === 'dashboard.html' || rel === 'css/app.css') && !billingEnabled()) {
+    return sendJson(res, 404, { error: 'Not found.' });
+  }
+  if (rel === 'js/dashboard.js' || rel === 'dashboard.html') {
     return sendJson(res, 404, { error: 'Not found.' });
   }
   if (rel.endsWith('.html')) {
@@ -180,7 +177,11 @@ async function handleFrontApi(req, res, url) {
     const body = await readJson(req);
     if (rejectUnsafePost(req, res, body)) return;
     try {
-      const result = await auth.signUp({ email: body.email, password: body.password });
+      const result = await auth.signUp({
+        email: body.email,
+        password: body.password,
+        ageConfirmed: body.age === true || body.age === 'true' || body.age === 'on',
+      });
       const csrf = auth.ensureCsrf(req);
       if (result.session) {
         return sendJsonCookies(res, 200, {
@@ -260,6 +261,10 @@ async function handleFrontApi(req, res, url) {
     if (!session.user || !session.accessToken) {
       return sendJson(res, 401, { error: 'Sign in to join the waitlist.', code: 'AUTH_REQUIRED' });
     }
+    const ip = String(req.socket.remoteAddress || 'unknown');
+    if (!rateLimit.consume(`waitlist-ip:${ip}`, 5, 15 * 60 * 1000) || !rateLimit.consume(`waitlist-user:${session.user.id}`, 5, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'Too many waitlist requests. Try again later.' });
+    }
     try {
       const result = await waitlist.joinWaitlist({
         accessToken: session.accessToken,
@@ -268,7 +273,12 @@ async function handleFrontApi(req, res, url) {
       });
       const setCookies = [auth.clearWaitlistCookie(req)];
       if (session.rotated) setCookies.push(...auth.setSessionCookies(req, session.rotated, session.csrf));
-      return sendJsonCookies(res, 200, { ok: true, state: result.state, email: session.user.email }, setCookies);
+      return sendJsonCookies(res, 200, {
+        ok: true,
+        already: result.state === 'already_on_list',
+        state: result.state,
+        email: session.user.email,
+      }, setCookies);
     } catch (error) {
       return sendJson(res, error.status || 500, { error: error.message, code: error.code });
     }
@@ -304,8 +314,27 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 404, { error: 'Not found.' });
     }
 
-    if (url.pathname.startsWith('/api/billing') && !billingEnabled()) {
-      return sendJson(res, 404, { error: 'Not found.' });
+    if (url.pathname === '/api/billing' || url.pathname.startsWith('/api/billing/')) {
+      if (!billingEnabled()) return sendJson(res, 404, { error: 'Not found.' });
+    }
+
+    if (url.pathname === '/app' || url.pathname.startsWith('/app/') || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') {
+      const session = await auth.readSession(req);
+      return redirect(res, session.user ? '/waitlist/confirmed' : '/');
+    }
+
+    if (url.pathname === '/auth/confirm') {
+      try {
+        const session = await auth.verifyTokenHash({
+          tokenHash: url.searchParams.get('token_hash'),
+          type: url.searchParams.get('type'),
+        });
+        const csrf = auth.ensureCsrf(req);
+        const next = url.searchParams.get('type') === 'recovery' ? '/reset-password' : '/waitlist/confirmed';
+        return redirect(res, next, auth.setSessionCookies(req, session, csrf));
+      } catch (error) {
+        return redirect(res, '/signin?product=job-agent&intent=waitlist');
+      }
     }
 
     if (url.pathname.startsWith('/api/')) {
@@ -342,6 +371,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/account') {
+      const session = await auth.readSession(req);
+      if (!session.user) return redirect(res, '/signin?product=job-agent&intent=waitlist&next=/account');
       return await sendFile(req, res, 'account.html');
     }
 

@@ -15,8 +15,9 @@
         <img class="logo-light" src="/brand/lockup-light.svg" alt="job agent" width="160" height="40">
         <img class="logo-dark" src="/brand/lockup-dark.svg" alt="" width="160" height="40">
       </a>
-      <div class="header-actions">
-        <a class="btn btn-ghost" href="/signin?product=job-agent&amp;intent=waitlist"><span>Sign in</span></a>
+      <div class="header-actions" data-header-auth>
+        <a class="header-signin" href="/signin?product=job-agent&amp;intent=waitlist">Sign in</a>
+        <a class="header-signin" href="/signup?product=job-agent&amp;intent=waitlist">Create account</a>
       </div>
     </div>
   </header>
@@ -39,12 +40,17 @@
           </div>
           <p class="fine">At least 10 characters, with a letter and a number.</p>
         </div>
+        <label class="check-row">
+          <input id="age" name="age" type="checkbox" required>
+          I'm 16 or older
+        </label>
         <button class="btn btn-primary btn-full" type="submit"><span>Create a free account</span></button>
-        <p class="fine">By signing up you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+        <p class="fine">Sign-up is 16+. By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
       </form>
       <p class="auth-foot"><a href="/signin?product=job-agent&amp;intent=waitlist">Already have an account? Sign in</a></p>
     </section>
   </main>
   <script src="/js/auth-pages.js" defer></script>
+  <script src="/js/front.js" defer></script>
 </body>
 </html>

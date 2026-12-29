@@ -190,7 +190,31 @@ async function readSession(req) {
   };
 }
 
-async function signUp({ email, password }) {
+async function verifyTokenHash({ tokenHash, type }) {
+  const allowed = new Set(['signup', 'recovery', 'email_change', 'email']);
+  if (!tokenHash || !allowed.has(type)) {
+    const error = new Error('This link is missing or expired.');
+    error.status = 400;
+    throw error;
+  }
+  const result = await supabaseAuth('verify', {
+    body: { token_hash: tokenHash, type },
+  });
+  const session = sessionFromAuth(result.data);
+  if (!result.ok || !session) {
+    const error = new Error('This link is missing or expired.');
+    error.status = 400;
+    throw error;
+  }
+  return session;
+}
+
+async function signUp({ email, password, ageConfirmed }) {
+  if (ageConfirmed !== true) {
+    const error = new Error('Confirm that you are 16 or older.');
+    error.status = 400;
+    throw error;
+  }
   if (!emailOk(email)) {
     const error = new Error('Enter a valid email.');
     error.status = 400;
@@ -206,7 +230,7 @@ async function signUp({ email, password }) {
     body: {
       email: String(email).trim().toLowerCase(),
       password,
-      options: { emailRedirectTo: `${cfg.appBaseUrl}/verify-email` },
+      options: { emailRedirectTo: `${cfg.appBaseUrl}/auth/confirm` },
     },
   });
   if (result.status === 429) {
@@ -268,7 +292,7 @@ async function requestPasswordReset(email) {
   await supabaseAuth('recover', {
     body: {
       email: String(email).trim().toLowerCase(),
-      redirect_to: `${cfg.appBaseUrl}/reset-password`,
+      redirect_to: `${cfg.appBaseUrl}/auth/confirm`,
     },
   });
   return { ok: true };
@@ -328,6 +352,7 @@ module.exports = {
   clearSessionCookies,
   readSession,
   signUp,
+  verifyTokenHash,
   signIn,
   signOut,
   requestPasswordReset,

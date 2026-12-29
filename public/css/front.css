@@ -622,6 +622,7 @@ a { color: var(--accent-text); }
 .alert-error { background: var(--error-soft); color: var(--error); }
 .alert-note { background: var(--accent-soft); color: var(--ink); }
 .fine { color: var(--ink-secondary); font-size: 14px; }
+.check-row { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 14px; }
 .auth-foot { margin-top: 18px; text-align: center; }
 
 .legal-main { padding: 48px 0 72px; max-width: 720px; }
@@ -671,6 +672,8 @@ a { color: var(--accent-text); }
   .header-actions .btn,
   .header-cta { padding: 6px 8px; font-size: 11px; min-height: 32px; }
   .header-inner { gap: 6px; }
+  .header-cta { display: none; }
+  .header-signin { font-size: 12px; }
   .hero { padding-top: 22px; }
   .hero-split { display: flex; flex-direction: column; }
   .hero-copy { display: contents; }

@@ -9,6 +9,7 @@ const http = require('node:http');
 
 const auth = require('../src/front/auth');
 const waitlist = require('../src/front/waitlist');
+const rateLimit = require('../src/front/rate-limit');
 const { server, startServer } = require('../src/server');
 
 const PUBLIC = path.resolve(__dirname, '../public');
@@ -86,7 +87,6 @@ test('public routes render the waitlist front and keep legal pages unlinked from
     ['/privacy', 'being finalised'],
     ['/terms', 'being finalised'],
     ['/contact', 'Contact'],
-    ['/account', 'Delete my account'],
   ];
   for (const [pathname, needle] of routes) {
     const res = await request(port, { pathname });
@@ -106,17 +106,27 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   assert.match(home.body, /Terms of use/);
 
   const signup = await request(port, { pathname: '/signup' });
-  assert.match(signup.body, /By signing up you agree to the/);
+  assert.match(signup.body, /Sign-up is 16\+\./);
+  assert.match(signup.body, /By creating an account you agree to the/);
   assert.match(signup.body, /href="\/terms"/);
   assert.match(signup.body, /href="\/privacy"/);
+  assert.match(signup.body, /I'm 16 or older/);
+  assert.doesNotMatch(signup.body, /Sign out/);
+  assert.match(signup.body, /Create account/);
 
   const account = await request(port, { pathname: '/account' });
-  assert.match(account.body, /Forgot password\?/);
+  assert.equal(account.status, 302);
+  assert.match(account.headers.location, /\/signin/);
+
+  const privacy = await request(port, { pathname: '/privacy' });
+  assert.match(privacy.body, /Sign in/);
+  assert.match(privacy.body, /Create account/);
+  assert.doesNotMatch(privacy.body, /Sign out/);
 
   const missingApi = await request(port, { pathname: '/api/waitlist' });
   assert.equal(missingApi.status, 404);
 
-  const signedOut = await request(port, { pathname: '/waitlist/confirmed' });
+  const signedOut = await request(port, { pathname: '/waitlist/confirmed?state=already' });
   assert.equal(signedOut.status, 302);
   assert.match(signedOut.headers.location, /\/signin/);
 
@@ -133,7 +143,8 @@ test('sign-in and sign-up headers swap the account action', async () => {
 
   const signup = await request(port, { pathname: '/signup' });
   assert.match(signup.body, />Sign in</);
-  assert.doesNotMatch(signup.body, /Create account/);
+  assert.match(signup.body, /Create account/);
+  assert.doesNotMatch(signup.body, /Sign out/);
 });
 
 test('waitlist POST calls join_waitlist on the server with the user token', async () => {
@@ -220,6 +231,8 @@ test('waitlist POST calls join_waitlist on the server with the user token', asyn
   });
   assert.equal(second.status, 200);
   assert.equal(JSON.parse(second.body).state, 'already_on_list');
+  assert.equal(JSON.parse(second.body).already, true);
+  assert.equal(JSON.parse(first.body).already, false);
 
   const guest = await request(port, {
     method: 'POST',
@@ -582,22 +595,145 @@ test('a second account does not inherit the first account waitlist state', async
 
 test('billing strings are not served when billing is off', async () => {
   delete process.env.BILLING_ENABLED;
-  const pages = ['/', '/dashboard.html', '/app', '/js/dashboard.js', '/js/billing.js'];
+  const pages = ['/', '/js/billing.js', '/api/billing/status', '/api/billing/checkout'];
   for (const pathname of pages) {
-    const res = await request(port, { pathname });
-    if (pathname === '/js/billing.js') {
-      assert.equal(res.status, 404);
+    const res = await request(port, {
+      pathname,
+      method: pathname.includes('checkout') ? 'POST' : 'GET',
+      headers: pathname.includes('checkout') ? { 'content-type': 'application/json' } : {},
+      body: pathname.includes('checkout') ? '{}' : undefined,
+    });
+    if (pathname === '/') {
+      assert.equal(res.status, 200);
+      assert.doesNotMatch(res.body, /Upgrade Pro|Plan: Free|Plan: Pro|pricing/i);
       continue;
     }
-    assert.equal(res.status, 200, pathname);
-    assert.doesNotMatch(res.body, /Upgrade Pro|Plan: Free|Plan: Pro|pricing/i);
+    assert.equal(res.status, 404, pathname);
   }
 });
 
-test('existing dashboard route still serves the workspace', async () => {
-  const res = await request(port, { pathname: '/dashboard.html' });
-  assert.equal(res.status, 200);
-  assert.match(res.body, /Degree &amp; Resume/);
+test('app and dashboard routes stay closed on this waitlist site', async () => {
+  for (const pathname of ['/app', '/app/workspace', '/dashboard', '/dashboard.html', '/js/dashboard.js']) {
+    const res = await request(port, { pathname });
+    if (pathname === '/js/dashboard.js') {
+      assert.equal(res.status, 404);
+      continue;
+    }
+    assert.equal(res.status, 302, pathname);
+    assert.equal(res.headers.location, '/');
+  }
+});
+
+test('sign-up requires the 16+ confirmation', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  let signupCalls = 0;
+  auth.setFetchForTests(async (url) => {
+    if (String(url).includes('/auth/v1/signup')) signupCalls += 1;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ user: { id: 'new-user' } }) };
+  });
+  const sessionRes = await request(port, { pathname: '/auth/session' });
+  const csrf = JSON.parse(sessionRes.body).csrfToken;
+  const cookies = cookieHeader(sessionRes.headers['set-cookie']);
+  const denied = await request(port, {
+    method: 'POST',
+    pathname: '/auth/signup',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email: 'sam@example.com', password: 'longenough1', csrf }),
+  });
+  assert.equal(denied.status, 400);
+  assert.equal(signupCalls, 0);
+  const allowed = await request(port, {
+    method: 'POST',
+    pathname: '/auth/signup',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email: 'sam@example.com', password: 'longenough1', age: true, csrf }),
+  });
+  assert.equal(allowed.status, 200);
+  assert.equal(signupCalls, 1);
+  auth.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
+});
+
+test('email confirm and recovery use the token hash flow', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  const seen = [];
+  auth.setFetchForTests(async (url, options = {}) => {
+    seen.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null });
+    if (String(url).includes('/auth/v1/verify')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          access_token: 'confirm-access',
+          refresh_token: 'confirm-refresh',
+          user: { id: 'confirm-user', email: 'sam@example.com' },
+        }),
+      };
+    }
+    if (String(url).includes('/auth/v1/user')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: 'confirm-user', email: 'sam@example.com' }),
+      };
+    }
+    return { ok: false, status: 404, text: async () => '{}' };
+  });
+
+  const signupConfirm = await request(port, { pathname: '/auth/confirm?token_hash=signup-hash&type=signup' });
+  assert.equal(signupConfirm.status, 302);
+  assert.equal(signupConfirm.headers.location, '/waitlist/confirmed');
+  assert.match(String(signupConfirm.headers['set-cookie']), /ja_at=/);
+  assert.deepEqual(seen.find((call) => call.url.includes('/verify')).body, { token_hash: 'signup-hash', type: 'signup' });
+
+  const recovery = await request(port, { pathname: '/auth/confirm?token_hash=recover-hash&type=recovery' });
+  assert.equal(recovery.status, 302);
+  assert.equal(recovery.headers.location, '/reset-password');
+  const cookies = cookieHeader(recovery.headers['set-cookie']);
+  const resetPage = await request(port, { pathname: '/reset-password', headers: { cookie: cookies } });
+  const csrf = (resetPage.body.match(/name="csrf-token" content="([^"]+)"/) || [])[1];
+  const reset = await request(port, {
+    method: 'POST',
+    pathname: '/auth/reset',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ password: 'longenough1', csrf }),
+  });
+  assert.equal(reset.status, 200);
+
+  auth.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
+});
+
+test('waitlist posts are rate limited per user', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  waitlist.resetWaitlistMemory();
+  rateLimit.resetRateLimits();
+  const { csrf, cookies } = await signInAs('limit@example.com', 'user-limit');
+  let last;
+  for (let i = 0; i < 6; i += 1) {
+    last = await request(port, {
+      method: 'POST',
+      pathname: '/waitlist',
+      headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+      body: JSON.stringify({ product: 'job-agent', csrf }),
+    });
+  }
+  assert.equal(last.status, 429);
+  auth.setFetchForTests(null);
+  waitlist.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
 });
 
 // startServer is exported for the app entrypoint; tests bind the shared server directly.
