@@ -199,6 +199,7 @@ async function handleFrontApi(req, res, url) {
         email: body.email,
         password: body.password,
         ageConfirmed: body.age === true || body.age === 'true' || body.age === 'on',
+        intent: body.intent === 'waitlist' ? 'waitlist' : '',
       });
       const csrf = auth.ensureCsrf(req);
       const waitlistIntent = body.intent === 'waitlist';
@@ -364,7 +365,8 @@ const server = http.createServer(async (req, res) => {
         });
         const csrf = auth.ensureCsrf(req);
         const type = url.searchParams.get('type');
-        if (type === 'signup' || type === 'email') {
+        const waitlistIntent = url.searchParams.get('intent') === 'waitlist';
+        if ((type === 'signup' || type === 'email') && waitlistIntent) {
           try {
             if (session.user?.id) {
               await waitlist.joinWaitlist({

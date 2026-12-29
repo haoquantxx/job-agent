@@ -209,7 +209,7 @@ async function verifyTokenHash({ tokenHash, type }) {
   return session;
 }
 
-async function signUp({ email, password, ageConfirmed }) {
+async function signUp({ email, password, ageConfirmed, intent }) {
   if (ageConfirmed !== true) {
     const error = new Error('Confirm that you are 16 or older.');
     error.status = 400;
@@ -226,11 +226,14 @@ async function signUp({ email, password, ageConfirmed }) {
     throw error;
   }
   const cfg = publicConfig();
+  const confirmUrl = intent === 'waitlist'
+    ? `${cfg.appBaseUrl}/auth/confirm?intent=waitlist`
+    : `${cfg.appBaseUrl}/auth/confirm`;
   const result = await supabaseAuth('signup', {
     body: {
       email: String(email).trim().toLowerCase(),
       password,
-      options: { emailRedirectTo: `${cfg.appBaseUrl}/auth/confirm` },
+      options: { emailRedirectTo: confirmUrl },
     },
   });
   if (result.status === 429) {

@@ -98,7 +98,9 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   assert.match(home.body, /Join the waitlist/);
   assert.match(home.body, /\/signup\?product=job-agent&amp;intent=waitlist/);
   assert.match(home.body, /Turn your transcript into a tailored resume and cover letter for each job you can realistically apply for\./);
-  assert.match(home.body, /job agent is in development\. Creating an account adds you to the waitlist\./);
+  assert.match(home.body, /job agent is in development\. Upload your transcript and, if you like, your resume\./);
+  assert.match(home.body, /You review every document and apply yourself\. Join the waitlist\./);
+  assert.doesNotMatch(home.body, /Creating an account adds you to the waitlist\./);
   assert.match(home.body, /href="\/privacy"/);
   assert.match(home.body, /href="\/terms"/);
   assert.match(home.body, /href="\/contact"/);
@@ -130,7 +132,15 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   assert.equal(signedOut.status, 302);
   assert.match(signedOut.headers.location, /\/signin/);
 
-  assert.match(home.body, /Can I use it now\?/);
+  assert.match(home.body, /Can I use job agent now\?/);
+  assert.match(home.body, /What's built, and why it matters/);
+  assert.match(home.body, /Built so far, not open to the public yet\./);
+  assert.match(home.body, /Hard requirements flagged first\./);
+  assert.match(home.body, /plain text: paste it in or upload a \.txt file\. Word, PDF and image uploads are coming soon\./);
+  assert.match(home.body, /Coming soon/);
+  assert.doesNotMatch(home.body, /Coming next/);
+  assert.match(home.body, /Word, PDF and photo or screenshot uploads\./);
+  assert.match(home.body, /Today the job agent reads plain text only \(paste or a \.txt file\)\./);
   assert.match(home.body, /Not yet\. You can join the waitlist now\./);
   assert.doesNotMatch(home.body, /hear when it opens|tell you when it opens/);
   assert.match(home.body, /aria-controls="site-menu"/);
@@ -671,6 +681,81 @@ test('sign-up requires the 16+ confirmation', async () => {
   assert.equal(allowed.status, 200);
   assert.equal(signupCalls, 1);
   auth.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
+});
+
+test('sign-up confirm joins the waitlist only when intent=waitlist is carried through', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  waitlist.resetWaitlistMemory();
+  let joinCalls = 0;
+  const redirects = [];
+  const fakeFetch = async (url, options = {}) => {
+    if (String(url).includes('/auth/v1/signup')) {
+      redirects.push(JSON.parse(options.body || '{}').options?.emailRedirectTo || '');
+      return { ok: true, status: 200, text: async () => JSON.stringify({ user: { id: 'confirm-user' } }) };
+    }
+    if (String(url).includes('/auth/v1/verify')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          access_token: 'confirm-access',
+          refresh_token: 'confirm-refresh',
+          user: { id: 'confirm-user', email: 'sam@example.com' },
+        }),
+      };
+    }
+    if (String(url).includes('/auth/v1/user')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: 'confirm-user', email: 'sam@example.com' }),
+      };
+    }
+    if (String(url).includes('/rest/v1/rpc/join_waitlist')) {
+      joinCalls += 1;
+      return { ok: true, status: 200, text: async () => '' };
+    }
+    return { ok: false, status: 404, text: async () => '{}' };
+  };
+  auth.setFetchForTests(fakeFetch);
+  waitlist.setFetchForTests(fakeFetch);
+
+  const sessionRes = await request(port, { pathname: '/auth/session' });
+  const csrf = JSON.parse(sessionRes.body).csrfToken;
+  const cookies = cookieHeader(sessionRes.headers['set-cookie']);
+  const plain = await request(port, {
+    method: 'POST',
+    pathname: '/signup',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email: 'plain@example.com', password: 'longenough1', age: true, csrf }),
+  });
+  assert.equal(plain.status, 200);
+  assert.equal(redirects.at(-1), 'http://127.0.0.1/auth/confirm');
+
+  const plainConfirm = await request(port, { pathname: '/auth/confirm?token_hash=plain-hash&type=signup' });
+  assert.equal(plainConfirm.status, 302);
+  assert.equal(joinCalls, 0);
+
+  const waitlistSignup = await request(port, {
+    method: 'POST',
+    pathname: '/signup',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email: 'wait@example.com', password: 'longenough1', age: true, intent: 'waitlist', csrf }),
+  });
+  assert.equal(waitlistSignup.status, 200);
+  assert.equal(redirects.at(-1), 'http://127.0.0.1/auth/confirm?intent=waitlist');
+
+  const waitlistConfirm = await request(port, { pathname: '/auth/confirm?token_hash=wait-hash&type=signup&intent=waitlist' });
+  assert.equal(waitlistConfirm.status, 302);
+  assert.equal(joinCalls, 1);
+
+  auth.setFetchForTests(null);
+  waitlist.setFetchForTests(null);
   delete process.env.SUPABASE_URL;
   delete process.env.SUPABASE_ANON_KEY;
   delete process.env.APP_BASE_URL;
