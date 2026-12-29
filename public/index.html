@@ -20,11 +20,12 @@
         <span>Menu</span>
       </button>
       <nav class="header-nav" id="site-menu" aria-label="Page">
-        <a href="#how">How it will work</a>
-        <a href="#filters">Hard requirements flagged first.</a>
+        <a href="#built">Built from what you studied</a>
         <a href="#faq">FAQ</a>
+        <a href="#waitlist">Waitlist</a>
       </nav>
       <div class="header-actions" data-header-auth>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">Theme</button>
         <a class="header-signin" href="/signin?product=job-agent&amp;intent=waitlist">Sign in</a>
         <a class="header-signin" href="/signup?product=job-agent&amp;intent=waitlist">Create account</a>
       </div>
@@ -33,170 +34,98 @@
   </header>
 
   <main id="main">
-    <section class="hero">
-      <div class="wrap hero-split">
+    <section class="hero hero--split">
+      <div class="wrap hero-grid">
         <div class="hero-copy">
+          <p class="section-kicker">Waitlist</p>
           <h1>Tailored resumes, built from your courses.</h1>
           <p class="hero-sub">Turn your transcript into a tailored resume and cover letter for each job you can realistically apply for.</p>
           <div class="cta-row">
             <a class="btn btn-primary" href="/signup?product=job-agent&amp;intent=waitlist"><span>Join the waitlist</span></a>
-            <a class="btn" href="#how"><span>How it will work</span></a>
+            <a class="btn" href="#built"><span>Built from what you studied</span></a>
           </div>
           <p class="hero-note">job agent is in development. Upload your transcript and, if you like, your resume. It maps your courses to skills, finds live jobs, sorts the ones you can realistically apply for into three tiers, and drafts a resume and cover letter for each job you pick. You review every document and apply yourself. Join the waitlist.</p>
         </div>
-        <div class="hero-visual" data-visual="hero-workspace">
-          <div class="window-frame" role="img" aria-label="Sample job agent screen with a transcript on the left, jobs grouped for apply, review, and blocked on the right, and a tailored resume preview.">
-            <div class="window-bar">
-              <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-              <span>job agent · sample workspace</span>
-            </div>
-            <div class="window-body">
-              <div class="mock-app">
-                <div class="mock-col">
-                  <h2>Degree &amp; Resume</h2>
-                  <div class="drop">
-                    <strong>sample-transcript.txt</strong>
-                    <span>Uploaded transcript</span>
-                  </div>
-                  <div class="drop">
-                    <strong>sample-resume.txt</strong>
-                    <span>Optional resume</span>
-                  </div>
-                  <p class="course"><span class="mono-data">STAT 210</span> Statistical Analysis</p>
-                  <p class="course"><span class="mono-data">CS 220</span> Database Systems</p>
-                  <p class="course"><span class="mono-data">CS 101</span> Introduction to Programming</p>
-                  <p class="skill-row"><span class="pill pill-apply">SQL</span> <span class="job-meta">from CS 220</span></p>
+        <div class="hero-stage" role="region" aria-label="Sample job agent screen with transcript courses, jobs grouped Apply, Review, and Blocked, and a tailored resume draft.">
+          <div class="app-bar">
+            <span class="app-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="app-title">Courses and jobs</span>
+            <span class="app-tag">Sample</span>
+          </div>
+          <div class="app-body">
+            <div class="ja-grid">
+              <div class="ja-col">
+                <span class="ja-col-title">Sample transcript courses</span>
+                <div class="ja-course"><strong><span class="mono-data">CS 220</span> Database Systems</strong><small>SQL, schema design</small></div>
+                <div class="ja-course"><strong><span class="mono-data">STAT 210</span> Statistical Analysis</strong><small>Regression and evaluation</small></div>
+                <div class="ja-course"><strong><span class="mono-data">CS 101</span> Introduction to Programming</strong><small>Python basics</small></div>
+              </div>
+              <div class="ja-col">
+                <span class="ja-col-title">Sample jobs, grouped</span>
+                <div class="ja-job">
+                  <div><strong>Junior Data Analyst · Northline Studio</strong><small>Sample · matches CS 220 and STAT 210</small></div>
+                  <span class="pill pill-apply">Apply</span>
                 </div>
-                <div class="mock-col">
-                  <h2>Real Jobs Listed Right Now</h2>
-                  <p class="group-label">Apply</p>
-                  <article class="job-card">
-                    <div class="job-title">Junior Data Analyst</div>
-                    <div class="job-meta">Northline Studio · Remote · Tier 1</div>
-                  </article>
-                  <p class="group-label">Review</p>
-                  <article class="job-card">
-                    <div class="job-title">Associate Product Analyst</div>
-                    <div class="job-meta">Fieldnote Labs · Remote · partial course match</div>
-                  </article>
-                  <p class="group-label">Blocked</p>
-                  <article class="job-card">
-                    <div class="job-title">Staff Platform Architect</div>
-                    <div class="job-meta">Asks for 8+ years. Sample profile has 0.</div>
-                  </article>
+                <div class="ja-job">
+                  <div><strong>Associate Product Analyst · Fieldnote Labs</strong><small>Sample · partial course match</small></div>
+                  <span class="pill pill-review">Review</span>
+                </div>
+                <div class="ja-job">
+                  <div><strong>Staff Platform Architect</strong><small>Sample · asks for 8+ years</small></div>
+                  <span class="pill pill-block">Blocked</span>
+                </div>
+                <div class="ja-resume" aria-label="Sample tailored resume draft">
+                  <div class="ja-resume-head"><strong>Sample tailored resume draft · Junior Data Analyst</strong><span class="pill pill-neutral">You review it</span></div>
+                  <p>SQL from a class database project. <small>From CS 220 Database Systems</small></p>
+                  <p>Statistical analysis from coursework. <small>From STAT 210 Statistical Analysis</small></p>
                 </div>
               </div>
-              <div class="resume-sheet">
-                <h3>Tailored resume · Junior Data Analyst</h3>
-                <p>Sam Rivera · sample draft for this posting</p>
-                <p>SQL from CS 220 Database Systems. Statistical analysis from STAT 210.</p>
-                <p>Cover letter drafted from the same courses. Review it, then apply yourself.</p>
-              </div>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="how">
-      <div class="wrap">
-        <h2>How it will work</h2>
-        <div class="how-row">
-          <div class="how-copy">
-            <span class="step-index">1</span>
-            <h3>Upload your transcript.</h3>
-            <p>Add your transcript or course list, and optionally your existing resume. job agent reads your courses and maps them to skills.</p>
-          </div>
-          <div class="window-frame" data-visual="step-inputs">
-            <div class="window-bar"><span>Degree &amp; Resume</span></div>
-            <div class="window-body">
-              <div class="drop"><strong>sample-transcript.txt</strong><span>Course list ready to read</span></div>
-              <div class="drop"><strong>sample-resume.txt</strong><span>Optional</span></div>
-              <p class="course"><span class="mono-data">CS 220</span> Database Systems → SQL</p>
-            </div>
-          </div>
-        </div>
-        <div class="how-row reverse">
-          <div class="how-copy">
-            <span class="step-index">2</span>
-            <h3>See jobs in three tiers.</h3>
-            <p>Live jobs are sorted into best match for your degree, career pathways that use what you learned, and stretch roles. Jobs that ask for far more experience than you have, or rule out your visa situation, are set aside with the reason.</p>
-          </div>
-          <div class="window-frame" data-visual="step-jobs">
-            <div class="window-bar"><span>Real Jobs Listed Right Now</span></div>
-            <div class="window-body">
-              <article class="job-card"><div class="job-title">Junior Data Analyst</div><div class="job-meta">Best match for your degree</div></article>
-              <article class="job-card"><div class="job-title">Product Data Analyst</div><div class="job-meta">Career pathway using what you learned</div></article>
-              <article class="job-card"><div class="job-title">Research Assistant</div><div class="job-meta">Stretch role</div></article>
-            </div>
-          </div>
-        </div>
-        <div class="how-row">
-          <div class="how-copy">
-            <span class="step-index">3</span>
-            <h3>Get tailored documents.</h3>
-            <p>Pick a job and get a resume and cover letter drafted for that posting. Review them, then apply yourself.</p>
-          </div>
-          <div class="window-frame" data-visual="step-resume">
-            <div class="window-bar"><span>Tailored resume preview</span></div>
-            <div class="window-body">
-              <div class="resume-sheet">
-                <h3>Sam Rivera</h3>
-                <p>Target role: Junior Data Analyst at Northline Studio</p>
-                <p>Skills listed only when a sample course supports them.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section band-ink" id="filters">
-      <div class="wrap">
-        <h2>Hard requirements flagged first.</h2>
-        <p class="section-lead">Jobs that need years of experience you don't have, or that exclude your visa situation, are set aside with the reason, so you don't spend time on them.</p>
-        <div class="filter-grid">
-          <article class="filter-card">
-            <span class="pill pill-apply">Apply</span>
-            <h3>Best match for your degree</h3>
-            <div class="job-card">
-              <div class="job-title">Junior Data Analyst</div>
-              <div class="job-meta">Northline Studio · SQL and statistics traced to sample courses</div>
-            </div>
-          </article>
-          <article class="filter-card">
-            <span class="pill pill-review">Review</span>
-            <h3>Career pathways and stretch roles</h3>
-            <div class="job-card">
-              <div class="job-title">Associate Product Analyst</div>
-              <div class="job-meta">Fieldnote Labs · some requirements only partly matched</div>
-            </div>
-          </article>
-          <article class="filter-card">
-            <span class="pill pill-block">Blocked</span>
-            <h3>Set aside with the reason</h3>
-            <div class="job-card">
-              <div class="job-title">Staff Platform Architect</div>
-              <div class="job-meta">Requires 8+ years. Sample profile has 0 years. Citizens only, and this sample profile needs visa sponsorship.</div>
-            </div>
-          </article>
         </div>
       </div>
     </section>
 
     <section class="section" id="built">
-      <div class="wrap">
-        <h2>What's built, and why it matters</h2>
-        <p class="section-lead">Built so far, not open to the public yet.</p>
-        <div class="built-list">
-          <article class="built-item">
-            <h3>Built from what you studied.</h3>
-            <p>Skills are mapped from your courses, and each skill keeps a link to the course it came from.</p>
-          </article>
-          <article class="built-item">
-            <h3>Nothing made up, and nothing sent for you.</h3>
-            <p>Drafts are built from your transcript and resume. job agent never submits an application for you; you review and send it yourself.</p>
-          </article>
+      <div class="wrap feature-row">
+        <div class="feature-copy">
+          <h2>Built from what you studied.</h2>
+          <p>What's built, and why it matters</p>
+          <p>Built so far, not open to the public yet.</p>
+          <p>Skills are mapped from your courses, and each skill keeps a link to the course it came from.</p>
+          <p>Hard requirements flagged first. Jobs that need years of experience you don't have, or that exclude your visa situation, are set aside with the reason, so you don't spend time on them.</p>
+          <p>Drafts are built from your transcript and resume. job agent never submits an application for you; you review and send it yourself.</p>
+          <h3>Coming soon</h3>
+          <ul class="next-list">
+            <li>
+              <h3>Word, PDF and photo or screenshot uploads.</h3>
+              <p>Today the job agent reads plain text only (paste or a .txt file).</p>
+            </li>
+            <li>
+              <h3>Application tracking.</h3>
+              <p>Keeping track of the applications you've drafted and sent.</p>
+            </li>
+            <li>
+              <h3>Real syllabus data.</h3>
+              <p>Today skills are guessed from course titles, not read from syllabi.</p>
+            </li>
+            <li>
+              <h3>A check that flags any draft line not backed by your transcript or resume.</h3>
+            </li>
+            <li>
+              <h3>Coverage beyond remote-job feeds.</h3>
+            </li>
+          </ul>
+        </div>
+        <div class="feature-visual">
+          <div class="rq-row">
+            <div class="rq-track"><strong>Sample draft line linked to a course</strong><small>From CS 220 Database Systems</small></div>
+            <span class="pill pill-apply">Sample</span>
+          </div>
+          <div class="rq-row">
+            <div class="rq-track"><strong>You review and send every application yourself</strong><small>job agent does not submit for you</small></div>
+            <span class="pill pill-neutral">Sample</span>
+          </div>
         </div>
       </div>
     </section>
@@ -229,33 +158,13 @@
       </div>
     </section>
 
-    <section class="section" id="next">
+    <section class="section" id="waitlist">
       <div class="wrap">
-        <h2>Coming soon</h2>
-        <ul class="next-list">
-          <li>
-            <h3>Application tracking.</h3>
-            <p>Keeping track of the applications you've drafted and sent.</p>
-          </li>
-          <li>
-            <h3>Real syllabus data.</h3>
-            <p>Today skills are guessed from course titles, not read from syllabi.</p>
-          </li>
-          <li>
-            <h3>A check that flags any draft line not backed by your transcript or resume.</h3>
-          </li>
-          <li>
-            <h3>Word, PDF and photo or screenshot uploads.</h3>
-            <p>Today the job agent reads plain text only (paste or a .txt file).</p>
-          </li>
-          <li>
-            <h3>Coverage beyond remote-job feeds.</h3>
-          </li>
-        </ul>
         <div class="cta-band">
           <div>
             <h2>Join the waitlist</h2>
             <p>Creating an account adds you to the job agent waitlist.</p>
+            <p class="fine">Sign-up is 16+.</p>
           </div>
           <div class="cta-row">
             <a class="btn btn-primary" href="/signup?product=job-agent&amp;intent=waitlist"><span>Join the waitlist</span></a>

@@ -133,7 +133,10 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   assert.match(signedOut.headers.location, /\/signin/);
 
   assert.match(home.body, /Can I use job agent now\?/);
+  assert.match(home.body, /Built from what you studied\./);
   assert.match(home.body, /What's built, and why it matters/);
+  assert.match(home.body, /Sample/);
+  assert.doesNotMatch(home.body, /Resume Genius|15–60|17%/);
   assert.match(home.body, /Built so far, not open to the public yet\./);
   assert.match(home.body, /Hard requirements flagged first\./);
   assert.match(home.body, /plain text: paste it in or upload a \.txt file\. Word, PDF and image uploads are coming soon\./);
@@ -347,7 +350,7 @@ test('public pages ship no prices, placeholders, confirm markers, or other compa
   const home = readPublic('index.html');
   assert.doesNotMatch(home, /Simplify|Teal|Huntr|Jobright/);
   assert.match(home, /Northline Studio/);
-  assert.match(home, /sample workspace/);
+  assert.match(home, /Sample/);
 });
 
 test('self-hosted Sora and Inter files are present and referenced', () => {
@@ -366,14 +369,23 @@ test('self-hosted Sora and Inter files are present and referenced', () => {
   }
 });
 
-test('home page does not overflow at 390, 768, 1280, and 1440', async () => {
+test('home page does not overflow at 360, 390, 768, 1280, and 1440', async () => {
   const measured = await measureOverflow(port);
   for (const row of measured) {
     assert.ok(row.scrollWidth <= row.clientWidth + 1, `${row.width} overflow ${row.scrollWidth} > ${row.clientWidth}`);
     assert.equal(row.sora, true, `Sora did not load at ${row.width}`);
     assert.equal(row.inter, true, `Inter did not load at ${row.width}`);
     assert.match(row.title, /job agent/);
+    if (row.width === 390) {
+      assert.ok(row.headerScrollWidth <= row.headerClientWidth + 1, `header overflow ${row.headerScrollWidth} > ${row.headerClientWidth}`);
+    }
+    if (row.width === 1280 || row.width === 1440) {
+      assert.ok(row.visualHeight + 1 >= row.copyHeight, `${row.width} visual ${row.visualHeight} < copy ${row.copyHeight}`);
+    }
   }
+  const fold = measured.find((row) => row.width === 390);
+  assert.ok(fold.visualBottom <= 844, `hero visual ends at ${fold.visualBottom}`);
+  assert.equal(fold.resumeHidden, true);
 });
 
 async function measureOverflow(port) {
@@ -393,8 +405,8 @@ async function measureOverflow(port) {
     const version = await waitForJson(`http://127.0.0.1:${debugPort}/json/version`);
     const wsUrl = version.webSocketDebuggerUrl;
     const rows = [];
-    for (const width of [390, 768, 1280, 1440]) {
-      const metrics = await evaluatePage(wsUrl, `http://127.0.0.1:${port}/`, width);
+    for (const width of [360, 390, 768, 1280, 1440]) {
+      const metrics = await evaluatePage(wsUrl, `http://127.0.0.1:${port}/`, width, width === 390 ? 844 : 900);
       rows.push({ width, ...metrics });
     }
     return rows;
@@ -416,7 +428,7 @@ function waitForJson(url, tries = 40) {
   });
 }
 
-function evaluatePage(browserWs, pageUrl, width) {
+function evaluatePage(browserWs, pageUrl, width, height = 900) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(browserWs);
     let id = 0;
@@ -443,7 +455,7 @@ function evaluatePage(browserWs, pageUrl, width) {
         const sessionId = attached.sessionId;
         await send('Emulation.setDeviceMetricsOverride', {
           width,
-          height: 900,
+          height,
           deviceScaleFactor: 1,
           mobile: width < 800,
         }, sessionId);
@@ -459,7 +471,13 @@ function evaluatePage(browserWs, pageUrl, width) {
             clientWidth: document.documentElement.clientWidth,
             sora: document.fonts.check('700 32px Sora'),
             inter: document.fonts.check('400 16px Inter'),
-            title: document.title
+            title: document.title,
+            headerScrollWidth: document.querySelector('.site-header').scrollWidth,
+            headerClientWidth: document.querySelector('.site-header').clientWidth,
+            copyHeight: document.querySelector('.hero-copy').getBoundingClientRect().height,
+            visualHeight: document.querySelector('.hero-stage').getBoundingClientRect().height,
+            visualBottom: document.querySelector('.hero-stage').getBoundingClientRect().bottom,
+            resumeHidden: getComputedStyle(document.querySelector('.ja-resume')).display === 'none'
           })`,
           returnByValue: true,
           awaitPromise: true,

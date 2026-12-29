@@ -17,6 +17,14 @@
     });
   });
 
+  document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('job-agent-theme', next);
+    });
+  });
+
   const toggle = document.querySelector('.menu-toggle');
   const menu = document.getElementById('site-menu');
   if (!toggle || !menu) return;
