@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-product="job-agent">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · job agent</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/front.css">
+</head>
+<body class="auth-page" data-page="account">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-lockup" href="/" aria-label="job agent home">
+        <img class="logo-light" src="/brand/lockup-light.svg" alt="job agent" width="160" height="40">
+        <img class="logo-dark" src="/brand/lockup-dark.svg" alt="" width="160" height="40">
+      </a>
+      <div class="header-actions">
+        <button class="btn btn-ghost" type="button" data-signout><span>Sign out</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="auth-main">
+    <section class="auth-card">
+      <h1>Account</h1>
+      <p class="auth-sub" data-email-line hidden>Signed in as <span data-email></span></p>
+      <div class="alert alert-error" data-alert hidden role="alert"></div>
+      <form class="form-stack" data-delete-form>
+        <div class="field">
+          <label for="confirm">Type DELETE to confirm</label>
+          <input class="input" id="confirm" name="confirm" autocomplete="off" required>
+        </div>
+        <button class="btn btn-full" type="submit"><span>Delete my account</span></button>
+      </form>
+    </section>
+  </main>
+  <script src="/js/auth-pages.js" defer></script>
+</body>
+</html>

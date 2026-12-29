@@ -1,0 +1,77 @@
+'use strict';
+
+const { publicConfig } = require('./config');
+
+const PRODUCT = 'job-agent';
+const joinedUsers = new Set();
+
+let fetchImpl = (...args) => fetch(...args);
+
+function setFetchForTests(fn) {
+  fetchImpl = typeof fn === 'function' ? fn : (...args) => fetch(...args);
+}
+
+function resetWaitlistMemory() {
+  joinedUsers.clear();
+}
+
+async function joinWaitlist({ accessToken, userId, product = PRODUCT }) {
+  const cfg = publicConfig();
+  if (!cfg.authConfigured) {
+    const error = new Error('The waitlist isn\'t open yet.');
+    error.status = 503;
+    error.code = 'WAITLIST_NOT_CONFIGURED';
+    throw error;
+  }
+  if (!accessToken || !userId) {
+    const error = new Error('Sign in to join the waitlist.');
+    error.status = 401;
+    throw error;
+  }
+  if (product !== PRODUCT) {
+    const error = new Error('Unknown product.');
+    error.status = 400;
+    throw error;
+  }
+
+  const response = await fetchImpl(`${cfg.supabaseUrl}/rest/v1/rpc/join_waitlist`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_product: product }),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (response.status === 401 || response.status === 403) {
+    const error = new Error('Sign in to join the waitlist.');
+    error.status = 401;
+    throw error;
+  }
+  if (!response.ok) {
+    const error = new Error('The waitlist isn\'t open yet.');
+    error.status = response.status >= 500 ? 503 : 400;
+    throw error;
+  }
+
+  const already = joinedUsers.has(userId);
+  joinedUsers.add(userId);
+  return { ok: true, state: already ? 'already_on_list' : 'added' };
+}
+
+async function deleteAccount() {
+  const error = new Error('Account deletion isn\'t available yet.');
+  error.status = 503;
+  error.code = 'ACCOUNT_DELETE_UNAVAILABLE';
+  throw error;
+}
+
+module.exports = {
+  PRODUCT,
+  setFetchForTests,
+  resetWaitlistMemory,
+  joinWaitlist,
+  deleteAccount,
+};
