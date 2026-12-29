@@ -14,6 +14,10 @@
     return new URLSearchParams(window.location.search);
   }
 
+  function waitlistIntent() {
+    return params().get('intent') === 'waitlist';
+  }
+
   function pageCsrf() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     return meta ? meta.getAttribute('content') || '' : '';
@@ -52,6 +56,15 @@
     });
   }
 
+  function showJoinPanel() {
+    document.querySelectorAll('[data-signin-form], [data-signup-form]').forEach((el) => {
+      el.hidden = true;
+    });
+    document.querySelectorAll('[data-join-panel]').forEach((el) => {
+      el.hidden = false;
+    });
+  }
+
   async function joinAndGo() {
     const { res, data } = await post('/waitlist', { product: 'job-agent' });
     if (!res.ok) {
@@ -61,8 +74,17 @@
     window.location.href = '/waitlist/confirmed?product=job-agent';
   }
 
+  function bindJoinButtons() {
+    document.querySelectorAll('[data-join-waitlist]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        joinAndGo();
+      });
+    });
+  }
+
   async function boot() {
     bindPasswordToggles();
+    bindJoinButtons();
     const current = await session();
     if (current.user) {
       document.querySelectorAll('[data-guest-actions]').forEach((el) => { el.hidden = true; });
@@ -84,7 +106,8 @@
 
     if (page === 'signin' || page === 'signup') {
       if (current.user) {
-        await joinAndGo();
+        if (waitlistIntent()) showJoinPanel();
+        else window.location.href = '/account';
         return;
       }
       const form = document.querySelector('form');
@@ -96,19 +119,46 @@
         }
         const email = form.email.value;
         const password = form.password.value;
-        const path = page === 'signup' ? '/auth/signup' : '/auth/signin';
-        const payload = { email, password };
-        if (page === 'signup') payload.age = Boolean(form.age && form.age.checked);
-        const { res, data } = await post(path, payload);
+        if (page === 'signup') {
+          const { res, data } = await post('/signup', {
+            email,
+            password,
+            age: Boolean(form.age && form.age.checked),
+            intent: waitlistIntent() ? 'waitlist' : '',
+          });
+          if (!res.ok) {
+            showAlert(data.error || 'Could not create the account.');
+            return;
+          }
+          if (data.needsConfirmation) {
+            window.location.href = '/check-email?flow=signup';
+            return;
+          }
+          if (waitlistIntent() && data.joined) {
+            window.location.href = '/waitlist/confirmed?product=job-agent';
+            return;
+          }
+          if (waitlistIntent()) {
+            showJoinPanel();
+            return;
+          }
+          window.location.href = '/account';
+          return;
+        }
+        const { res, data } = await post('/auth/signin', {
+          email,
+          password,
+          intent: waitlistIntent() ? 'waitlist' : '',
+        });
         if (!res.ok) {
           showAlert(data.error || 'Email or password is incorrect.');
           return;
         }
-        if (data.needsConfirmation) {
-          window.location.href = '/check-email?flow=signup';
+        if (waitlistIntent()) {
+          showJoinPanel();
           return;
         }
-        await joinAndGo();
+        window.location.href = '/account';
       });
     }
 
@@ -138,17 +188,11 @@
     }
 
     if (page === 'confirmed') {
-      let state = document.body.getAttribute('data-waitlist-state');
-      if (current.user && state !== 'already' && state !== 'new') {
-        const { res, data } = await post('/waitlist', { product: 'job-agent' });
-        if (res.ok) state = data.state === 'already_on_list' ? 'already' : 'new';
-        else showAlert(data.error || 'The waitlist isn\'t open yet.');
-      }
-      if (state === 'already' || state === 'new') {
-        document.querySelectorAll('[data-state]').forEach((el) => {
-          el.hidden = el.getAttribute('data-state') !== state;
-        });
-      }
+      const state = document.body.getAttribute('data-waitlist-state');
+      const view = state === 'already' || state === 'new' ? state : 'join';
+      document.querySelectorAll('[data-state]').forEach((el) => {
+        el.hidden = el.getAttribute('data-state') !== view;
+      });
       const emailEl = document.querySelector('[data-email]');
       const emailLine = document.querySelector('[data-email-line]');
       if (emailEl && current.user?.email) {

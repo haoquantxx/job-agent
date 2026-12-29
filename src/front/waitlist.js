@@ -7,9 +7,14 @@ const joinedUsers = new Set();
 const lastJoinState = new Map();
 
 let fetchImpl = (...args) => fetch(...args);
+let deleteBackendForTests = null;
 
 function setFetchForTests(fn) {
   fetchImpl = typeof fn === 'function' ? fn : (...args) => fetch(...args);
+}
+
+function setDeleteBackendForTests(fn) {
+  deleteBackendForTests = typeof fn === 'function' ? fn : null;
 }
 
 function resetWaitlistMemory() {
@@ -70,16 +75,39 @@ function waitlistStateFor(userId) {
   return lastJoinState.get(userId) || null;
 }
 
-async function deleteAccount() {
-  const error = new Error('Account deletion isn\'t available yet.');
-  error.status = 503;
-  error.code = 'ACCOUNT_DELETE_UNAVAILABLE';
-  throw error;
+async function deleteAccount({ accessToken } = {}) {
+  if (deleteBackendForTests) {
+    return deleteBackendForTests({ accessToken });
+  }
+  const endpoint = String(process.env.ACCOUNT_DELETE_URL || '').trim();
+  if (!endpoint || !accessToken) {
+    const error = new Error('Account deletion isn\'t available yet.');
+    error.status = 503;
+    error.code = 'ACCOUNT_DELETE_UNAVAILABLE';
+    throw error;
+  }
+  const response = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    const error = new Error('Account deletion isn\'t available yet.');
+    error.status = 503;
+    error.code = 'ACCOUNT_DELETE_UNAVAILABLE';
+    throw error;
+  }
+  return { ok: true };
 }
 
 module.exports = {
   PRODUCT,
   setFetchForTests,
+  setDeleteBackendForTests,
   resetWaitlistMemory,
   joinWaitlist,
   waitlistStateFor,

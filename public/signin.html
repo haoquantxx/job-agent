@@ -27,7 +27,7 @@
       <p class="auth-sub">Sign in to join the job agent waitlist.</p>
       <div class="alert alert-note" data-closed hidden>Sign-in isn't open yet.</div>
       <div class="alert alert-error" data-alert hidden role="alert"></div>
-      <form class="form-stack">
+      <form class="form-stack" data-signin-form>
         <div class="field">
           <label for="email">Email</label>
           <input class="input" id="email" name="email" type="email" autocomplete="email" required>
@@ -44,6 +44,10 @@
         </div>
         <button class="btn btn-primary btn-full" type="submit"><span>Sign in</span></button>
       </form>
+      <div class="form-stack" data-join-panel hidden>
+        <p class="auth-sub">You're signed in. Join the waitlist to save this account for job agent.</p>
+        <button class="btn btn-primary btn-full" type="button" data-join-waitlist><span>Join the waitlist</span></button>
+      </div>
       <p class="auth-foot">New here? <a href="/signup?product=job-agent&amp;intent=waitlist">Create a free account</a></p>
     </section>
   </main>

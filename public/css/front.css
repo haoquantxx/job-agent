@@ -588,6 +588,7 @@ a { color: var(--accent-text); }
 }
 .auth-sub { margin: 0 0 20px; }
 .form-stack { display: grid; gap: 14px; }
+[hidden] { display: none !important; }
 .field { display: grid; gap: 6px; }
 .field label { font-weight: 600; color: var(--ink); font-size: 14px; }
 .field-row { display: flex; justify-content: space-between; gap: 8px; }

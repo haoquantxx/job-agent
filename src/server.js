@@ -145,6 +145,20 @@ function wantsHtml(req) {
   return String(req.headers.accept || '').includes('text/html');
 }
 
+async function sendConfirmError(req, res, message) {
+  const prepared = await prepareHtml(req, 'confirm-error.html');
+  const html = prepared.html.replace('data-confirm-error=""', `data-confirm-error="${escapeAttr(message)}"`)
+    .replace('<!--confirm-error-->', escapeAttr(message));
+  const headers = {
+    'content-type': MIME['.html'],
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+  };
+  if (prepared.cookies.length) headers['set-cookie'] = prepared.cookies;
+  res.writeHead(400, headers);
+  res.end(html);
+}
+
 async function handleFrontApi(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
 
@@ -174,6 +188,10 @@ async function handleFrontApi(req, res, url) {
   }
 
   if (route === 'POST /auth/signup') {
+    return sendJson(res, 404, { error: 'Not found.' });
+  }
+
+  if (route === 'POST /signup') {
     const body = await readJson(req);
     if (rejectUnsafePost(req, res, body)) return;
     try {
@@ -183,11 +201,26 @@ async function handleFrontApi(req, res, url) {
         ageConfirmed: body.age === true || body.age === 'true' || body.age === 'on',
       });
       const csrf = auth.ensureCsrf(req);
+      const waitlistIntent = body.intent === 'waitlist';
       if (result.session) {
+        let joined = false;
+        if (waitlistIntent && result.session.user?.id) {
+          try {
+            await waitlist.joinWaitlist({
+              accessToken: result.session.accessToken,
+              userId: result.session.user.id,
+              product: 'job-agent',
+            });
+            joined = true;
+          } catch {
+            joined = false;
+          }
+        }
         return sendJsonCookies(res, 200, {
           ok: true,
           user: { email: result.session.user?.email || body.email },
-          next: '/waitlist/confirmed',
+          joined,
+          next: joined ? '/waitlist/confirmed' : (waitlistIntent ? '/signup?product=job-agent&intent=waitlist' : '/account'),
         }, auth.setSessionCookies(req, result.session, csrf));
       }
       return sendJson(res, 200, {
@@ -209,7 +242,7 @@ async function handleFrontApi(req, res, url) {
       return sendJsonCookies(res, 200, {
         ok: true,
         user: { email: session.user?.email || body.email },
-        next: '/waitlist/confirmed',
+        next: body.intent === 'waitlist' ? '/signin?product=job-agent&intent=waitlist' : '/account',
       }, auth.setSessionCookies(req, session, csrf));
     } catch (error) {
       return sendJson(res, error.status || 500, { error: error.message, code: error.code });
@@ -296,7 +329,7 @@ async function handleFrontApi(req, res, url) {
       return sendJson(res, 400, { error: 'Type DELETE to confirm.' });
     }
     try {
-      await waitlist.deleteAccount();
+      await waitlist.deleteAccount({ accessToken: session.accessToken });
       return sendJson(res, 200, { ok: true });
     } catch (error) {
       return sendJson(res, error.status || 503, { error: error.message, code: error.code });
@@ -330,10 +363,24 @@ const server = http.createServer(async (req, res) => {
           type: url.searchParams.get('type'),
         });
         const csrf = auth.ensureCsrf(req);
-        const next = url.searchParams.get('type') === 'recovery' ? '/reset-password' : '/waitlist/confirmed';
+        const type = url.searchParams.get('type');
+        if (type === 'signup' || type === 'email') {
+          try {
+            if (session.user?.id) {
+              await waitlist.joinWaitlist({
+                accessToken: session.accessToken,
+                userId: session.user.id,
+                product: 'job-agent',
+              });
+            }
+          } catch {
+            // Confirmed page shows the server state, or a join button if the join did not land.
+          }
+        }
+        const next = type === 'recovery' ? '/reset-password' : '/waitlist/confirmed';
         return redirect(res, next, auth.setSessionCookies(req, session, csrf));
       } catch (error) {
-        return redirect(res, '/signin?product=job-agent&intent=waitlist');
+        return await sendConfirmError(req, res, error.message || 'This link is missing or expired.');
       }
     }
 
@@ -344,6 +391,7 @@ const server = http.createServer(async (req, res) => {
     if (
       url.pathname === '/auth/session' ||
       url.pathname.startsWith('/auth/') ||
+      (req.method === 'POST' && url.pathname === '/signup') ||
       url.pathname === '/waitlist' ||
       url.pathname === '/waitlist/status' ||
       url.pathname === '/account/delete'
