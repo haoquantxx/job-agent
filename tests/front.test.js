@@ -74,7 +74,7 @@ test.after(() => {
 
 test('public routes render the waitlist front and keep legal pages unlinked from the home page', async () => {
   const routes = [
-    ['/', 'A tailored resume for every job, built from your own courses.'],
+    ['/', 'Tailored resumes, built from your courses.'],
     ['/signup?product=job-agent&intent=waitlist', 'Create a free account'],
     ['/signin?product=job-agent&intent=waitlist', 'Sign in'],
     ['/forgot-password', 'Reset your password'],
