@@ -319,7 +319,7 @@
   function printAsPdf(title, content) {
     const win = window.open('', '_blank', 'width=860,height=900');
     if (!win) {
-      alert('Allow popups to print/save PDF, or use Download .md.');
+      alert('Allow popups to print, or use Download .md.');
       return;
     }
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
@@ -389,7 +389,7 @@
       const pdfBtn = document.createElement('button');
       pdfBtn.type = 'button';
       pdfBtn.className = 'primary-btn';
-      pdfBtn.textContent = 'Print / Save PDF';
+      pdfBtn.textContent = 'Print';
       pdfBtn.addEventListener('click', () => printAsPdf(`${job.title} — ${job.company}`, docText));
 
       const closeBtn = document.createElement('button');
@@ -421,30 +421,6 @@
       void runMatch();
     });
     void runMatch();
-  }
-
-  // Standard Portfolio Controls: Billing, Bug Modal, Floating AI Support Chat
-  const planPill = document.getElementById('plan-status-pill');
-  const upgradeBtn = document.getElementById('upgrade-pro-btn');
-  if (planPill) {
-    fetch('/api/billing/status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        planPill.textContent = data.paid ? `Plan: Pro (${data.status})` : 'Plan: Free';
-        if (data.paid && upgradeBtn) upgradeBtn.hidden = true;
-      })
-      .catch(() => {});
-  }
-  if (upgradeBtn) {
-    upgradeBtn.addEventListener('click', async () => {
-      upgradeBtn.disabled = true;
-      const res = await fetch('/api/billing/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await res.json().catch(() => ({}));
-      upgradeBtn.disabled = false;
-      if (res.ok && data.url) window.location.href = data.url;
-      else alert(data.error || 'Stripe checkout is not configured yet.');
-    });
   }
 
   const bugBtn = document.getElementById('open-bug-modal');

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-product="job-agent">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>You're on the list · job agent</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/front.css">
+</head>
+<body class="auth-page" data-page="confirmed" data-waitlist-state="">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand-lockup" href="/" aria-label="job agent home">
+        <img class="logo-light" src="/brand/lockup-light.svg" alt="job agent" width="160" height="40">
+        <img class="logo-dark" src="/brand/lockup-dark.svg" alt="" width="160" height="40">
+      </a>
+      <div class="header-actions" data-header-auth>
+        <a class="header-signin" href="/signin?product=job-agent&amp;intent=waitlist">Sign in</a>
+        <a class="header-signin" href="/signup?product=job-agent&amp;intent=waitlist">Create account</a>
+      </div>
+    </div>
+  </header>
+  <main class="auth-main">
+    <section class="auth-card">
+      <div class="alert alert-error" data-alert hidden role="alert"></div>
+      <div data-state="new" hidden>
+        <h1>You're on the list for job agent.</h1>
+        <p class="auth-sub">Creating an account adds you to the job agent waitlist.</p>
+      </div>
+      <div data-state="already" hidden>
+        <h1>You're on the list for job agent.</h1>
+        <p class="auth-sub">This account is already on the job agent waitlist.</p>
+      </div>
+      <div data-state="join" hidden>
+        <h1>Join the waitlist</h1>
+        <p class="auth-sub">You're signed in. Join the waitlist to save this account for job agent.</p>
+        <button class="btn btn-primary btn-full" type="button" data-join-waitlist><span>Join the waitlist</span></button>
+      </div>
+      <p class="fine" data-email-line hidden>Signed in as <span data-email></span></p>
+      <a class="btn btn-primary btn-full" href="/"><span>Back to job agent</span></a>
+    </section>
+  </main>
+  <script src="/js/auth-pages.js" defer></script>
+  <script src="/js/front.js" defer></script>
+</body>
+</html>
