@@ -97,10 +97,15 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   const home = await request(port, { pathname: '/' });
   assert.match(home.body, /Join the waitlist/);
   assert.match(home.body, /\/signup\?product=job-agent&amp;intent=waitlist/);
-  assert.match(home.body, /Turn your transcript into a tailored resume and cover letter for each job you can realistically apply for\./);
+  assert.match(home.body, /You'll turn your transcript into a tailored resume and cover letter for each job you can realistically apply for\./);
+  assert.match(home.body, /You'll upload your transcript, see live jobs in three tiers, and get a resume and cover letter drafted for each\. You'll apply yourself\. Join the waitlist\./);
+  assert.match(home.body, /job agent will read your courses and map them to skills\./);
+  assert.match(home.body, /Live jobs will be sorted into best match for your degree/);
   assert.match(home.body, /job agent is in development\. Upload your transcript and, if you like, your resume\./);
   assert.match(home.body, /It will map your courses to skills, find live jobs, sort the ones you can realistically apply for into three tiers, and draft a resume and cover letter for each job you pick\./);
-  assert.match(home.body, /You will review every document and apply yourself\. Join the waitlist\./);
+  assert.match(home.body, /You review every document and apply yourself\. Join the waitlist\./);
+  assert.match(home.body, /you review and send it yourself\./);
+  assert.match(home.body, /you review them and apply yourself\./);
   assert.doesNotMatch(home.body, /It maps your courses to skills/);
   assert.doesNotMatch(home.body, /Creating an account adds you to the waitlist\./);
   assert.match(home.body, /href="\/privacy"/);
