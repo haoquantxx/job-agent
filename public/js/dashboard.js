@@ -319,7 +319,7 @@
   function printAsPdf(title, content) {
     const win = window.open('', '_blank', 'width=860,height=900');
     if (!win) {
-      alert('Allow popups to print/save PDF, or use Download .md.');
+      alert('Allow popups to print, or use Download .md.');
       return;
     }
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
@@ -389,7 +389,7 @@
       const pdfBtn = document.createElement('button');
       pdfBtn.type = 'button';
       pdfBtn.className = 'primary-btn';
-      pdfBtn.textContent = 'Print / Save PDF';
+      pdfBtn.textContent = 'Print';
       pdfBtn.addEventListener('click', () => printAsPdf(`${job.title} — ${job.company}`, docText));
 
       const closeBtn = document.createElement('button');
