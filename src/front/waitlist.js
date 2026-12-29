@@ -4,6 +4,7 @@ const { publicConfig } = require('./config');
 
 const PRODUCT = 'job-agent';
 const joinedUsers = new Set();
+const lastJoinState = new Map();
 
 let fetchImpl = (...args) => fetch(...args);
 
@@ -13,6 +14,7 @@ function setFetchForTests(fn) {
 
 function resetWaitlistMemory() {
   joinedUsers.clear();
+  lastJoinState.clear();
 }
 
 async function joinWaitlist({ accessToken, userId, product = PRODUCT }) {
@@ -58,7 +60,14 @@ async function joinWaitlist({ accessToken, userId, product = PRODUCT }) {
 
   const already = joinedUsers.has(userId);
   joinedUsers.add(userId);
-  return { ok: true, state: already ? 'already_on_list' : 'added' };
+  const state = already ? 'already_on_list' : 'added';
+  lastJoinState.set(userId, state);
+  return { ok: true, state };
+}
+
+function waitlistStateFor(userId) {
+  if (!userId) return null;
+  return lastJoinState.get(userId) || null;
 }
 
 async function deleteAccount() {
@@ -73,5 +82,6 @@ module.exports = {
   setFetchForTests,
   resetWaitlistMemory,
   joinWaitlist,
+  waitlistStateFor,
   deleteAccount,
 };

@@ -36,11 +36,11 @@ function cookieSecure(req) {
   return base.startsWith('https://');
 }
 
-function serializeCookie(name, value, { req, httpOnly = true, maxAge = 60 * 60 * 24 * 7 } = {}) {
+function serializeCookie(name, value, { req, httpOnly = true, maxAge = 60 * 60 * 24 * 7, sameSite = 'Lax' } = {}) {
   const parts = [
     `${name}=${encodeURIComponent(value)}`,
     'Path=/',
-    'SameSite=Lax',
+    `SameSite=${sameSite}`,
     `Max-Age=${maxAge}`,
   ];
   if (httpOnly) parts.push('HttpOnly');
@@ -48,8 +48,16 @@ function serializeCookie(name, value, { req, httpOnly = true, maxAge = 60 * 60 *
   return parts.join('; ');
 }
 
-function clearCookie(name, req, httpOnly = true) {
-  return serializeCookie(name, '', { req, httpOnly, maxAge: 0 });
+function clearCookie(name, req, httpOnly = true, sameSite = 'Lax') {
+  return serializeCookie(name, '', { req, httpOnly, maxAge: 0, sameSite });
+}
+
+function csrfCookie(req, token) {
+  return serializeCookie(COOKIE_CSRF, token, { req, httpOnly: true, sameSite: 'Strict' });
+}
+
+function clearWaitlistCookie(req) {
+  return clearCookie('ja_wl', req, false, 'Lax');
 }
 
 function passwordOk(password) {
@@ -138,7 +146,7 @@ function csrfOk(req, body = {}) {
 function setSessionCookies(req, session, csrf) {
   const cookies = [
     serializeCookie(COOKIE_ACCESS, session.accessToken, { req, httpOnly: true, maxAge: 60 * 60 }),
-    serializeCookie(COOKIE_CSRF, csrf, { req, httpOnly: false }),
+    csrfCookie(req, csrf),
   ];
   if (session.refreshToken) {
     cookies.push(serializeCookie(COOKIE_REFRESH, session.refreshToken, { req, httpOnly: true }));
@@ -150,7 +158,8 @@ function clearSessionCookies(req) {
   return [
     clearCookie(COOKIE_ACCESS, req, true),
     clearCookie(COOKIE_REFRESH, req, true),
-    clearCookie(COOKIE_CSRF, req, false),
+    clearCookie(COOKIE_CSRF, req, true, 'Strict'),
+    clearWaitlistCookie(req),
   ];
 }
 
@@ -313,6 +322,8 @@ module.exports = {
   emailOk,
   csrfOk,
   ensureCsrf,
+  csrfCookie,
+  clearWaitlistCookie,
   setSessionCookies,
   clearSessionCookies,
   readSession,

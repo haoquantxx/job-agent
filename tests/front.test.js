@@ -20,13 +20,17 @@ function listen() {
 }
 
 function request(port, { method = 'GET', pathname = '/', headers = {}, body } = {}) {
+  const nextHeaders = { ...headers };
+  if (method === 'POST' && !nextHeaders.origin && !nextHeaders.Origin) {
+    nextHeaders.origin = `http://127.0.0.1:${port}`;
+  }
   return new Promise((resolve, reject) => {
     const req = http.request({
       host: '127.0.0.1',
       port,
       path: pathname,
       method,
-      headers,
+      headers: nextHeaders,
     }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
@@ -82,8 +86,6 @@ test('public routes render the waitlist front and keep legal pages unlinked from
     ['/privacy', 'being finalised'],
     ['/terms', 'being finalised'],
     ['/contact', 'Contact'],
-    ['/waitlist/confirmed?state=new', 'You\'re on the list.'],
-    ['/waitlist/confirmed?state=already', 'already on the job agent waitlist'],
     ['/account', 'Delete my account'],
   ];
   for (const [pathname, needle] of routes) {
@@ -117,6 +119,11 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   const signedOut = await request(port, { pathname: '/waitlist/confirmed' });
   assert.equal(signedOut.status, 302);
   assert.match(signedOut.headers.location, /\/signin/);
+
+  assert.match(home.body, /Can I use it now\?/);
+  assert.match(home.body, /Not yet\. You can join the waitlist now\./);
+  assert.doesNotMatch(home.body, /hear when it opens|tell you when it opens/);
+  assert.match(home.body, /aria-controls="site-menu"/);
 });
 
 test('sign-in and sign-up headers swap the account action', async () => {
@@ -220,7 +227,7 @@ test('waitlist POST calls join_waitlist on the server with the user token', asyn
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ product: 'job-agent' }),
   });
-  assert.equal(guest.status, 401);
+  assert.equal(guest.status, 403);
 
   auth.setFetchForTests(null);
   waitlist.setFetchForTests(null);
@@ -263,8 +270,8 @@ test('account delete asks for DELETE and returns an honest error until the backe
   const signin = await request(port, {
     method: 'POST',
     pathname: '/auth/signin',
-    headers: { 'content-type': 'application/json', cookie: cookies },
-    body: JSON.stringify({ email: 'sam@example.com', password: 'longenough1' }),
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email: 'sam@example.com', password: 'longenough1', csrf }),
   });
   cookies = [cookies, cookieHeader(signin.headers['set-cookie'])].filter(Boolean).join('; ');
 
@@ -443,6 +450,149 @@ function evaluatePage(browserWs, pageUrl, width) {
     });
   });
 }
+
+async function signInAs(email, userId) {
+  const fakeFetch = async (url, options = {}) => {
+    if (String(url).includes('/auth/v1/token?grant_type=password')) {
+      const payload = JSON.parse(options.body || '{}');
+      const id = payload.email === email ? userId : 'other-user';
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          access_token: `token-${id}`,
+          refresh_token: `refresh-${id}`,
+          user: { id, email: payload.email },
+        }),
+      };
+    }
+    if (String(url).includes('/auth/v1/user')) {
+      const token = String(options.headers?.Authorization || '').replace('Bearer ', '');
+      const id = token.replace('token-', '') || userId;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id, email }),
+      };
+    }
+    if (String(url).includes('/rest/v1/rpc/join_waitlist')) {
+      return { ok: true, status: 200, text: async () => '' };
+    }
+    return { ok: false, status: 404, text: async () => '{}' };
+  };
+  auth.setFetchForTests(fakeFetch);
+  waitlist.setFetchForTests(fakeFetch);
+  const sessionRes = await request(port, { pathname: '/auth/session' });
+  const csrf = JSON.parse(sessionRes.body).csrfToken;
+  let cookies = cookieHeader(sessionRes.headers['set-cookie']);
+  const signin = await request(port, {
+    method: 'POST',
+    pathname: '/auth/signin',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ email, password: 'longenough1', csrf }),
+  });
+  cookies = [cookies, cookieHeader(signin.headers['set-cookie'])].filter(Boolean).join('; ');
+  return { csrf, cookies, signin };
+}
+
+test('cross-origin and missing CSRF posts are rejected, and a valid delete passes the checks', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  const { csrf, cookies } = await signInAs('sam@example.com', 'user-csrf');
+
+  const evil = await request(port, {
+    method: 'POST',
+    pathname: '/account/delete',
+    headers: {
+      'content-type': 'application/json',
+      cookie: cookies,
+      origin: 'https://evil.example',
+      'x-csrf-token': csrf,
+    },
+    body: JSON.stringify({ confirm: 'DELETE', csrf }),
+  });
+  assert.equal(evil.status, 403);
+
+  const missing = await request(port, {
+    method: 'POST',
+    pathname: '/account/delete',
+    headers: { 'content-type': 'application/json', cookie: cookies },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+  });
+  assert.equal(missing.status, 403);
+
+  const valid = await request(port, {
+    method: 'POST',
+    pathname: '/account/delete',
+    headers: { 'content-type': 'application/json', cookie: cookies, 'x-csrf-token': csrf },
+    body: JSON.stringify({ confirm: '  DELETE  ', csrf }),
+  });
+  assert.equal(valid.status, 503);
+  assert.match(JSON.parse(valid.body).error, /isn't available yet/);
+
+  auth.setFetchForTests(null);
+  waitlist.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
+});
+
+test('a second account does not inherit the first account waitlist state', async () => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-test-key';
+  process.env.APP_BASE_URL = 'http://127.0.0.1';
+  waitlist.resetWaitlistMemory();
+
+  const first = await signInAs('one@example.com', 'user-one');
+  const firstJoin = await request(port, {
+    method: 'POST',
+    pathname: '/waitlist',
+    headers: { 'content-type': 'application/json', cookie: `${first.cookies}; ja_wl=1`, 'x-csrf-token': first.csrf },
+    body: JSON.stringify({ product: 'job-agent', csrf: first.csrf }),
+  });
+  assert.equal(JSON.parse(firstJoin.body).state, 'added');
+
+  const second = await signInAs('two@example.com', 'user-two');
+  const secondJoin = await request(port, {
+    method: 'POST',
+    pathname: '/waitlist',
+    headers: {
+      'content-type': 'application/json',
+      cookie: `${second.cookies}; ja_wl=1`,
+      'x-csrf-token': second.csrf,
+    },
+    body: JSON.stringify({ product: 'job-agent', csrf: second.csrf }),
+  });
+  assert.equal(secondJoin.status, 200);
+  assert.equal(JSON.parse(secondJoin.body).state, 'added');
+
+  const status = await request(port, {
+    pathname: '/waitlist/status',
+    headers: { cookie: second.cookies },
+  });
+  assert.equal(JSON.parse(status.body).state, 'added');
+
+  auth.setFetchForTests(null);
+  waitlist.setFetchForTests(null);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.APP_BASE_URL;
+});
+
+test('billing strings are not served when billing is off', async () => {
+  delete process.env.BILLING_ENABLED;
+  const pages = ['/', '/dashboard.html', '/app', '/js/dashboard.js', '/js/billing.js'];
+  for (const pathname of pages) {
+    const res = await request(port, { pathname });
+    if (pathname === '/js/billing.js') {
+      assert.equal(res.status, 404);
+      continue;
+    }
+    assert.equal(res.status, 200, pathname);
+    assert.doesNotMatch(res.body, /Upgrade Pro|Plan: Free|Plan: Pro|pricing/i);
+  }
+});
 
 test('existing dashboard route still serves the workspace', async () => {
   const res = await request(port, { pathname: '/dashboard.html' });

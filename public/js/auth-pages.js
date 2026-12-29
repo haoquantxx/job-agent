@@ -14,10 +14,15 @@
     return new URLSearchParams(window.location.search);
   }
 
+  function pageCsrf() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.getAttribute('content') || '' : '';
+  }
+
   async function session() {
     const res = await fetch('/auth/session', { credentials: 'same-origin' });
     const data = await res.json();
-    csrf = data.csrfToken || '';
+    csrf = pageCsrf() || data.csrfToken || '';
     return data;
   }
 
@@ -53,8 +58,7 @@
       showAlert(data.error || 'The waitlist isn\'t open yet.');
       return;
     }
-    const state = data.state === 'already_on_list' ? 'already' : 'new';
-    window.location.href = `/waitlist/confirmed?product=job-agent&state=${state}`;
+    window.location.href = '/waitlist/confirmed?product=job-agent';
   }
 
   async function boot() {
@@ -132,20 +136,16 @@
     }
 
     if (page === 'confirmed') {
-      const state = params().get('state') === 'already' ? 'already' : 'new';
-      document.querySelectorAll('[data-state]').forEach((el) => {
-        el.hidden = el.getAttribute('data-state') !== state;
-      });
-      if (current.user && !params().get('state')) {
+      let state = document.body.getAttribute('data-waitlist-state');
+      if (current.user && state !== 'already' && state !== 'new') {
         const { res, data } = await post('/waitlist', { product: 'job-agent' });
-        if (res.ok) {
-          const next = data.state === 'already_on_list' ? 'already' : 'new';
-          document.querySelectorAll('[data-state]').forEach((el) => {
-            el.hidden = el.getAttribute('data-state') !== next;
-          });
-        } else {
-          showAlert(data.error || 'The waitlist isn\'t open yet.');
-        }
+        if (res.ok) state = data.state === 'already_on_list' ? 'already' : 'new';
+        else showAlert(data.error || 'The waitlist isn\'t open yet.');
+      }
+      if (state === 'already' || state === 'new') {
+        document.querySelectorAll('[data-state]').forEach((el) => {
+          el.hidden = el.getAttribute('data-state') !== state;
+        });
       }
       const emailEl = document.querySelector('[data-email]');
       const emailLine = document.querySelector('[data-email-line]');
@@ -177,7 +177,7 @@
       });
       document.querySelector('[data-delete-form]')?.addEventListener('submit', async (event) => {
         event.preventDefault();
-        const confirm = event.target.confirm.value;
+        const confirm = event.target.confirm.value.trim();
         const { res, data } = await post('/account/delete', { confirm });
         if (!res.ok) {
           showAlert(data.error || 'Account deletion isn\'t available yet.');

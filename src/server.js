@@ -11,6 +11,7 @@ const api = require('./api/routes');
 const auth = require('./front/auth');
 const waitlist = require('./front/waitlist');
 const { publicConfig } = require('./front/config');
+const { originAllowed } = require('./front/guard');
 
 const PUBLIC = path.resolve(__dirname, '../public');
 const MIME = {
@@ -53,9 +54,62 @@ function safePublicPath(rel) {
   return resolved;
 }
 
-async function sendFile(res, rel, { cache = 'no-cache' } = {}) {
+function billingEnabled() {
+  return String(process.env.BILLING_ENABLED || '') === '1';
+}
+
+function escapeAttr(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;');
+}
+
+async function prepareHtml(req, rel) {
+  let html = await fs.promises.readFile(safePublicPath(rel), 'utf8');
+  const csrf = auth.ensureCsrf(req);
+  if (!html.includes('name="csrf-token"')) {
+    html = html.replace('</head>', `<meta name="csrf-token" content="${escapeAttr(csrf)}"></head>`);
+  }
+  if (rel === 'dashboard.html') {
+    if (billingEnabled()) {
+      const fragment = await fs.promises.readFile(safePublicPath('billing/dashboard-billing.html'), 'utf8');
+      html = html.replace('<!-- billing-slot -->', fragment);
+      html = html.replace('</body>', '<script src="/js/billing.js" defer></script>\n</body>');
+    } else {
+      html = html.replace('<!-- billing-slot -->', '');
+    }
+  }
+  if (rel === 'waitlist-confirmed.html') {
+    const session = await auth.readSession(req);
+    const state = session.user ? waitlist.waitlistStateFor(session.user.id) : '';
+    const view = state === 'already_on_list' ? 'already' : state === 'added' ? 'new' : '';
+    html = html.replace('data-waitlist-state=""', `data-waitlist-state="${view}"`);
+  }
+  const cookies = [];
+  if (!auth.parseCookies(req.headers.cookie).ja_csrf) cookies.push(auth.csrfCookie(req, csrf));
+  if (auth.parseCookies(req.headers.cookie).ja_wl) cookies.push(auth.clearWaitlistCookie(req));
+  return { html, cookies };
+}
+
+async function sendFile(req, res, rel, { cache = 'no-cache' } = {}) {
   const filePath = safePublicPath(rel);
   if (!filePath) return sendJson(res, 404, { error: 'Not found.' });
+  if (rel === 'js/billing.js' && !billingEnabled()) {
+    return sendJson(res, 404, { error: 'Not found.' });
+  }
+  if (rel.endsWith('.html')) {
+    const prepared = await prepareHtml(req, rel);
+    const headers = {
+      'content-type': MIME['.html'],
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+    };
+    if (prepared.cookies.length) headers['set-cookie'] = prepared.cookies;
+    res.writeHead(200, headers);
+    res.end(prepared.html);
+    return;
+  }
   const content = await fs.promises.readFile(filePath);
   res.writeHead(200, {
     'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
@@ -63,6 +117,18 @@ async function sendFile(res, rel, { cache = 'no-cache' } = {}) {
     'cache-control': cache,
   });
   res.end(content);
+}
+
+function rejectUnsafePost(req, res, body) {
+  if (!originAllowed(req)) {
+    sendJson(res, 403, { error: 'Request origin is not allowed.' });
+    return true;
+  }
+  if (!auth.csrfOk(req, body || {})) {
+    sendJson(res, 403, { error: 'Refresh the page and try again.', code: 'CSRF' });
+    return true;
+  }
+  return false;
 }
 
 function redirect(res, location, cookies = []) {
@@ -89,8 +155,9 @@ async function handleFrontApi(req, res, url) {
     const session = await auth.readSession(req);
     const setCookies = [];
     if (!auth.parseCookies(req.headers.cookie).ja_csrf) {
-      setCookies.push(`ja_csrf=${encodeURIComponent(session.csrf)}; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 7}`);
+      setCookies.push(auth.csrfCookie(req, session.csrf));
     }
+    if (auth.parseCookies(req.headers.cookie).ja_wl) setCookies.push(auth.clearWaitlistCookie(req));
     if (session.rotated) {
       setCookies.push(...auth.setSessionCookies(req, session.rotated, session.csrf));
     }
@@ -98,16 +165,20 @@ async function handleFrontApi(req, res, url) {
       configured: session.configured,
       user: session.user,
       csrfToken: session.csrf,
-      billingEnabled: publicConfig().billingEnabled,
+      billingEnabled: billingEnabled(),
       product: 'job-agent',
     }, setCookies);
   }
 
+  if (route === 'GET /waitlist/status') {
+    const session = await auth.readSession(req);
+    if (!session.user) return sendJson(res, 401, { error: 'Sign in to join the waitlist.', code: 'AUTH_REQUIRED' });
+    return sendJson(res, 200, { ok: true, state: waitlist.waitlistStateFor(session.user.id) });
+  }
+
   if (route === 'POST /auth/signup') {
     const body = await readJson(req);
-    if (!auth.csrfOk(req, body) && auth.parseCookies(req.headers.cookie).ja_csrf) {
-      return sendJson(res, 403, { error: 'Refresh the page and try again.' });
-    }
+    if (rejectUnsafePost(req, res, body)) return;
     try {
       const result = await auth.signUp({ email: body.email, password: body.password });
       const csrf = auth.ensureCsrf(req);
@@ -130,6 +201,7 @@ async function handleFrontApi(req, res, url) {
 
   if (route === 'POST /auth/signin') {
     const body = await readJson(req);
+    if (rejectUnsafePost(req, res, body)) return;
     try {
       const session = await auth.signIn({ email: body.email, password: body.password });
       const csrf = auth.ensureCsrf(req);
@@ -144,6 +216,8 @@ async function handleFrontApi(req, res, url) {
   }
 
   if (route === 'POST /auth/signout') {
+    const body = await readJson(req).catch(() => ({}));
+    if (rejectUnsafePost(req, res, body)) return;
     const session = await auth.readSession(req);
     await auth.signOut(session.accessToken);
     return sendJsonCookies(res, 200, { ok: true }, auth.clearSessionCookies(req));
@@ -151,6 +225,7 @@ async function handleFrontApi(req, res, url) {
 
   if (route === 'POST /auth/forgot') {
     const body = await readJson(req);
+    if (rejectUnsafePost(req, res, body)) return;
     try {
       if (!publicConfig().authConfigured) {
         return sendJson(res, 503, { error: 'Sign-in isn\'t open yet.', code: 'AUTH_NOT_CONFIGURED' });
@@ -167,6 +242,7 @@ async function handleFrontApi(req, res, url) {
 
   if (route === 'POST /auth/reset') {
     const body = await readJson(req);
+    if (rejectUnsafePost(req, res, body)) return;
     try {
       const session = await auth.readSession(req);
       const token = body.accessToken || session.accessToken;
@@ -179,26 +255,20 @@ async function handleFrontApi(req, res, url) {
 
   if (route === 'POST /waitlist') {
     const body = await readJson(req);
+    if (rejectUnsafePost(req, res, body)) return;
     const session = await auth.readSession(req);
     if (!session.user || !session.accessToken) {
       return sendJson(res, 401, { error: 'Sign in to join the waitlist.', code: 'AUTH_REQUIRED' });
     }
-    if (!auth.csrfOk(req, body)) {
-      return sendJson(res, 403, { error: 'Refresh the page and try again.', code: 'CSRF' });
-    }
     try {
-      const cookies = parseWaitlistCookie(req);
       const result = await waitlist.joinWaitlist({
         accessToken: session.accessToken,
         userId: session.user.id,
         product: body.product || 'job-agent',
       });
-      const state = cookies ? 'already_on_list' : result.state;
-      const setCookies = [
-        `ja_wl=1; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}${publicConfig().appBaseUrl.startsWith('https://') ? '; Secure' : ''}`,
-      ];
+      const setCookies = [auth.clearWaitlistCookie(req)];
       if (session.rotated) setCookies.push(...auth.setSessionCookies(req, session.rotated, session.csrf));
-      return sendJsonCookies(res, 200, { ok: true, state, email: session.user.email }, setCookies);
+      return sendJsonCookies(res, 200, { ok: true, state: result.state, email: session.user.email }, setCookies);
     } catch (error) {
       return sendJson(res, error.status || 500, { error: error.message, code: error.code });
     }
@@ -206,14 +276,13 @@ async function handleFrontApi(req, res, url) {
 
   if (route === 'POST /account/delete') {
     const body = await readJson(req);
+    if (rejectUnsafePost(req, res, body)) return;
     const session = await auth.readSession(req);
     if (!session.user) {
       return sendJson(res, 401, { error: 'Sign in to manage this account.', code: 'AUTH_REQUIRED' });
     }
-    if (!auth.csrfOk(req, body)) {
-      return sendJson(res, 403, { error: 'Refresh the page and try again.', code: 'CSRF' });
-    }
-    if (String(body.confirm || '') !== 'DELETE') {
+    if (rejectUnsafePost(req, res, body)) return;
+    if (String(body.confirm || '').trim() !== 'DELETE') {
       return sendJson(res, 400, { error: 'Type DELETE to confirm.' });
     }
     try {
@@ -227,15 +296,15 @@ async function handleFrontApi(req, res, url) {
   return false;
 }
 
-function parseWaitlistCookie(req) {
-  return auth.parseCookies(req.headers.cookie).ja_wl === '1';
-}
-
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1:8790'}`);
 
     if (url.pathname === '/api/waitlist' || url.pathname.startsWith('/api/waitlist/')) {
+      return sendJson(res, 404, { error: 'Not found.' });
+    }
+
+    if (url.pathname.startsWith('/api/billing') && !billingEnabled()) {
       return sendJson(res, 404, { error: 'Not found.' });
     }
 
@@ -247,6 +316,7 @@ const server = http.createServer(async (req, res) => {
       url.pathname === '/auth/session' ||
       url.pathname.startsWith('/auth/') ||
       url.pathname === '/waitlist' ||
+      url.pathname === '/waitlist/status' ||
       url.pathname === '/account/delete'
     ) {
       const handled = await handleFrontApi(req, res, url);
@@ -254,32 +324,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/favicon.ico') {
-      return await sendFile(res, 'brand/favicon.ico', { cache: 'public, max-age=86400' });
+      return await sendFile(req, res, 'brand/favicon.ico', { cache: 'public, max-age=86400' });
     }
 
     if (STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
       const rel = url.pathname.replace(/^\//, '');
       if (rel.includes('..')) return sendJson(res, 404, { error: 'Not found.' });
-      return await sendFile(res, rel, { cache: 'public, max-age=86400' });
+      return await sendFile(req, res, rel, { cache: 'public, max-age=86400' });
     }
 
     if (url.pathname === '/waitlist/confirmed') {
       const session = await auth.readSession(req);
-      const preview = url.searchParams.get('state');
-      if (!session.user && preview !== 'new' && preview !== 'already') {
+      if (!session.user) {
         return redirect(res, '/signin?product=job-agent&intent=waitlist');
       }
-      return await sendFile(res, 'waitlist-confirmed.html');
+      return await sendFile(req, res, 'waitlist-confirmed.html');
     }
 
     if (url.pathname === '/account') {
-      return await sendFile(res, 'account.html');
+      return await sendFile(req, res, 'account.html');
     }
 
     const page = PAGE_ROUTES[url.pathname];
-    if (page) return await sendFile(res, page);
+    if (page) return await sendFile(req, res, page);
 
-    if (url.pathname === '/index.html') return await sendFile(res, 'index.html');
+    if (url.pathname === '/index.html') return await sendFile(req, res, 'index.html');
 
     return sendJson(res, 404, { error: 'Not found.' });
   } catch (error) {
