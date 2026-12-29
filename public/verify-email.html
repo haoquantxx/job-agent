@@ -7,13 +7,18 @@
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/front.css">
 </head>
-<body class="auth-page">
+<body class="auth-page" data-page="verify-email">
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand-lockup" href="/" aria-label="job agent home">
         <img class="logo-light" src="/brand/lockup-light.svg" alt="job agent" width="160" height="40">
         <img class="logo-dark" src="/brand/lockup-dark.svg" alt="" width="160" height="40">
       </a>
+      <div class="header-actions" data-guest-actions></div>
+      <div class="header-actions" data-signed-actions hidden>
+        <a class="btn btn-ghost" href="/account"><span>Account</span></a>
+        <button class="btn btn-ghost" type="button" data-signout><span>Sign out</span></button>
+      </div>
     </div>
   </header>
   <main class="auth-main">
@@ -23,5 +28,6 @@
       <a class="btn btn-primary btn-full" href="/signin?product=job-agent&amp;intent=waitlist"><span>Sign in</span></a>
     </section>
   </main>
+  <script src="/js/auth-pages.js" defer></script>
 </body>
 </html>

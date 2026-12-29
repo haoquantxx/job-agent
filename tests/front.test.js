@@ -95,9 +95,21 @@ test('public routes render the waitlist front and keep legal pages unlinked from
   const home = await request(port, { pathname: '/' });
   assert.match(home.body, /Join the waitlist/);
   assert.match(home.body, /\/signup\?product=job-agent&amp;intent=waitlist/);
-  assert.doesNotMatch(home.body, /href="\/privacy"/);
-  assert.doesNotMatch(home.body, /href="\/terms"/);
+  assert.match(home.body, /Turn your transcript into a tailored resume and cover letter for each job you can realistically apply for\./);
+  assert.match(home.body, /job agent is in development\. Creating an account adds you to the waitlist\./);
+  assert.match(home.body, /href="\/privacy"/);
+  assert.match(home.body, /href="\/terms"/);
   assert.match(home.body, /href="\/contact"/);
+  assert.match(home.body, /Privacy policy/);
+  assert.match(home.body, /Terms of use/);
+
+  const signup = await request(port, { pathname: '/signup' });
+  assert.match(signup.body, /By signing up you agree to the/);
+  assert.match(signup.body, /href="\/terms"/);
+  assert.match(signup.body, /href="\/privacy"/);
+
+  const account = await request(port, { pathname: '/account' });
+  assert.match(account.body, /Forgot password\?/);
 
   const missingApi = await request(port, { pathname: '/api/waitlist' });
   assert.equal(missingApi.status, 404);

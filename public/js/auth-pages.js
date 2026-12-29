@@ -60,6 +60,16 @@
   async function boot() {
     bindPasswordToggles();
     const current = await session();
+    if (current.user) {
+      document.querySelectorAll('[data-guest-actions]').forEach((el) => { el.hidden = true; });
+      document.querySelectorAll('[data-signed-actions]').forEach((el) => { el.hidden = false; });
+      document.querySelectorAll('[data-signout]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await post('/auth/signout', {});
+          window.location.href = '/';
+        });
+      });
+    }
 
     if (!current.configured && closed) {
       closed.hidden = false;
